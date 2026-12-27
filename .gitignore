@@ -1,0 +1,13 @@
+.hermes/
+.agents/
+.specify/
+specs/
+.worktrees/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+recordings/
+.env
+*.egg-info/

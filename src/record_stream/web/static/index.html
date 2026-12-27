@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Record Stream — Liquid Glass Dashboard</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('rs-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = saved ? saved === 'dark' : prefersDark;
+        if (isDark) document.documentElement.classList.add('dark');
+      } catch (_) {}
+    })();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'cb-ground': '#e6ecef',
+            'cb-ground-dark': '#0f171e',
+            'cb-ink': '#14202a',
+            'cb-ink-muted': '#4b5a67',
+            'cb-ocean': '#1f4d6a',
+            'cb-ocean-deep': '#16384e',
+            'cb-sky': '#a9d2f1',
+            'cb-mint': '#a7e1ca',
+            'cb-lemon': '#f1e08f',
+            'cb-coral': '#f6b4a3',
+            'cb-well': 'rgba(20, 32, 42, 0.06)',
+            'cb-well-dark': 'rgba(255, 255, 255, 0.08)',
+            'cb-danger': '#b91c1c',
+            'cb-success': '#15803d',
+            'cb-warning': '#92400e',
+          },
+          fontFamily: {
+            sans: ['"Urbanist"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          borderRadius: {
+            'cb-pane': '22px',
+            'cb-tile': '20px',
+            'cb-inner': '14px',
+          },
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script type="module">
+    import { toast } from '/vendor/components.js';
+    window.lgToast = toast;
+  </script>
+</head>
+<body class="cb-mesh-bg font-sans text-cb-ink dark:text-slate-100 antialiased selection:bg-cb-ocean selection:text-white overflow-x-hidden" data-lg-backdrop="">
+  <svg id="lg-svg-defs" width="0" height="0" aria-hidden="true" style="position:fixed;width:0;height:0;overflow:hidden;pointer-events:none"></svg>
+  <div class="lg-orbs" aria-hidden="true">
+    <div class="lg-orb lg-orb-1"></div>
+    <div class="lg-orb lg-orb-2"></div>
+    <div class="lg-orb lg-orb-3"></div>
+  </div>
+
+  <div class="relative z-10 min-h-screen flex flex-col lg:flex-row">
+    <!-- FLOATING LEFT LIQUID GLASS DOCK (Desktop) -->
+    <aside aria-label="Navigasi Cepat Dock" class="hidden lg:flex flex-col items-center justify-center w-20 py-6 pl-4 shrink-0 sticky top-0 h-screen">
+      <div class="lg-dock my-auto flex flex-col items-center gap-2 text-white rounded-full p-2">
+        <button type="button" data-dock-tab="panel-monitor" title="Monitor &amp; Rekam" aria-label="Monitor &amp; Rekam" class="dock-btn w-11 h-11 rounded-full bg-white text-cb-ink flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">sensors</span>
+        </button>
+        <button type="button" data-dock-tab="panel-vod" title="VOD &amp; Antrean" aria-label="VOD &amp; Antrean" class="dock-btn w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">playlist_play</span>
+        </button>
+        <button type="button" data-dock-tab="panel-recordings" title="Rekaman Lokal" aria-label="Rekaman Lokal" class="dock-btn w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">folder_open</span>
+        </button>
+        <button type="button" data-dock-tab="panel-logs" title="Log Operasional" aria-label="Log Operasional" class="dock-btn w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-xl" aria-hidden="true">terminal</span>
+        </button>
+        <div class="w-6 h-px bg-white/15 my-1"></div>
+        <button type="button" data-action="toggle-theme" title="Ubah Tema Terang/Gelap" aria-label="Ubah Tema" class="w-11 h-11 rounded-full text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors">
+          <span class="theme-icon material-symbols-outlined text-xl" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CANVAS AREA -->
+    <div class="flex-1 min-w-0 max-w-7xl mx-auto w-full px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-6 flex flex-col gap-4 sm:gap-6 pb-28 lg:pb-10">
+
+      <!-- TOP HEADER BAR -->
+      <header class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-cb-ink text-white flex items-center justify-center shadow-md shrink-0">
+            <span class="material-symbols-outlined text-xl" aria-hidden="true">fiber_smart_record</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="text-lg font-bold tracking-tight text-cb-ink dark:text-white leading-tight">Record Stream</span>
+            <span class="text-xs text-cb-ink-muted dark:text-slate-400">Kick Live Recorder</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span id="active-section-pill" class="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-cb-well dark:bg-cb-well-dark text-cb-ink dark:text-slate-200 text-xs font-semibold">
+            <span id="active-section-icon" class="material-symbols-outlined text-sm" aria-hidden="true">sensors</span>
+            <span id="active-section-label">Monitor &amp; Rekam</span>
+          </span>
+          <button id="btn-logout" type="button" class="h-9 px-3.5 rounded-full lg-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap" hidden>
+            <span class="material-symbols-outlined text-sm" aria-hidden="true">lock</span>
+            <span>Kunci Sesi</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- PAGE TITLE ROW -->
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 id="page-title" class="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-cb-ink dark:text-white leading-tight">Dashboard Operasional</h1>
+          <p id="page-subtitle" class="text-xs sm:text-sm text-cb-ink-muted dark:text-slate-400 mt-1">Kontrol perekaman Kick live, antrean batch VOD, dan arsip lokal dalam satu tampilan.</p>
+        </div>
+        <div id="global-status-pill" class="lg-status-pill inline-flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-cb-ink dark:text-white transition-colors max-w-full">
+          <span id="global-status-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+          <span id="global-status-state" class="text-xs font-semibold uppercase tracking-wide whitespace-nowrap">MEMUAT</span>
+          <span id="global-status-meta" class="font-mono text-xs font-semibold tabular-nums truncate">menghubungkan ke server</span>
+        </div>
+      </div>
+
+      <!-- DOT TILES TELEMETRY GRID -->
+      <section aria-label="Telemetri Sistem" class="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 items-stretch">
+        <!-- Tile 1: Worker -->
+        <div id="tile-worker" class="lsdt-tile" data-dt-tile data-dt-value="0" data-dt-unit="" data-dt-icon="pulse" data-dt-visual="slider" data-dt-visual-mode="fill" data-dt-visual-value="0" data-dt-labels="0 MB|-" data-dt-delay="0">
+          <div class="lsdt-glass"></div>
+          <div class="lsdt-face">
+            <h3 class="lsdt-title">Worker</h3>
+            <div id="worker-meta-row" class="lsdt-meta-row">
+              <span id="worker-live-dot" class="lsdt-live-dot is-idle"></span>
+              <span id="worker-channel-name" class="lsdt-ch-name">Idle</span>
+              <span id="worker-quality-pill" class="lsdt-res-pill">-</span>
+            </div>
+            <div id="worker-duration-label" class="lsdt-duration">00:00:00</div>
+            <button id="btn-stop-active" type="button" class="lsdt-action" hidden>Hentikan</button>
+          </div>
+        </div>
+
+        <!-- Tile 2: Antrean -->
+        <div id="tile-queue" class="lsdt-tile" data-dt-tile data-dt-value="0" data-dt-unit="antre" data-dt-icon="bolt" data-dt-visual="dots" data-dt-dots="0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18,0.18" data-dt-labels="0 jalan|0 selesai" data-dt-delay="90">
+          <div class="lsdt-glass"></div>
+          <div class="lsdt-face">
+            <h3 class="lsdt-title">Antrean</h3>
+            <div id="queue-meta-row" class="lsdt-meta-row">
+              <span id="queue-live-dot" class="lsdt-live-dot is-idle"></span>
+              <span id="queue-status-name" class="lsdt-ch-name">Batch VOD</span>
+              <span id="queue-ratio-pill" class="lsdt-res-pill">0/0</span>
+            </div>
+            <div id="queue-est-label" class="lsdt-duration">0 item</div>
+            <button id="btn-jump-queue" type="button" class="lsdt-action">Kelola</button>
+          </div>
+        </div>
+
+        <!-- Tile 3: Storage -->
+        <div id="tile-storage" class="lsdt-tile" data-dt-tile data-dt-value="0" data-dt-unit="%" data-dt-icon="battery" data-dt-visual="rise" data-dt-visual-value="0" data-dt-labels="- GB|- GB" data-dt-delay="180">
+          <div class="lsdt-glass"></div>
+          <div class="lsdt-face">
+            <h3 class="lsdt-title">Storage</h3>
+            <div id="storage-status-sub" class="lsdt-sub">memuat kapasitas disk...</div>
+            <span id="storage-badge" class="lsdt-badge">-</span>
+          </div>
+        </div>
+
+        <!-- Tile 4: Monitor -->
+        <div id="tile-monitor" class="lsdt-tile" data-dt-tile data-dt-value="0" data-dt-unit="ch" data-dt-icon="spark" data-dt-visual="blocks" data-dt-blocks="0.14:0.26,0.42:0.52,0.68:0.78" data-dt-labels="NONAKTIF|- dtk" data-dt-delay="270">
+          <div class="lsdt-glass"></div>
+          <div class="lsdt-face">
+            <h3 class="lsdt-title">Monitor</h3>
+            <div id="monitor-status-sub" class="lsdt-sub">
+              <span id="monitor-status-badge" class="font-mono uppercase">NONAKTIF</span> · - dtk
+            </div>
+            <button id="btn-toggle-monitor" type="button" class="lsdt-action">
+              <span id="btn-toggle-monitor-text">Mulai</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- MAIN WORKSPACE PANELS -->
+      <main class="flex-1">
+
+        <!-- TAB PANEL 1: Monitor & Rekam Manual -->
+        <div role="tabpanel" id="panel-monitor" tabindex="0" class="flex flex-col gap-5">
+
+          <!-- Manual Record Liquid Glass Pane -->
+          <section class="cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-col justify-between gap-5 z-20">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-lg font-bold tracking-tight text-cb-ink dark:text-white">Record Live / VOD</h2>
+                <p class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Kirim target manual ke worker atau mulai unduhan VOD langsung.</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <lg-segmented id="record-mode-seg" value="live" label="Mode Rekam">
+                  <button type="button" value="live">LIVE</button>
+                  <button type="button" value="vod">VOD</button>
+                </lg-segmented>
+                <lg-segmented id="record-format-seg" value="mp4" label="Format Output">
+                  <button type="button" value="mp4">MP4</button>
+                  <button type="button" value="mkv">MKV</button>
+                </lg-segmented>
+              </div>
+            </div>
+
+            <form id="manual-record-form" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div class="sm:col-span-6">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Masukkan link channel / VOD / .m3u8</span>
+                  <input id="manual-url-input" type="text" required placeholder="https://kick.com/xqc atau tautan .m3u8" class="w-full h-11 px-4 rounded-full lg-input font-mono text-xs text-cb-ink dark:text-white placeholder:text-cb-ink-muted/80 dark:placeholder:text-slate-500 focus:border-cb-ocean focus:ring-1 focus:ring-cb-ocean focus:outline-none" />
+                </label>
+              </div>
+              <div class="sm:col-span-3">
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Resolusi</span>
+                  <div class="lg-select" data-lg-select="manual-res-select">
+                    <input type="hidden" id="manual-res-select" value="best" />
+                    <button type="button" class="lg-select-trigger lg-input h-11 font-mono text-xs text-cb-ink dark:text-white" aria-haspopup="listbox" aria-expanded="false">
+                      <span class="lg-select-value truncate">best (Tertinggi)</span>
+                      <span class="material-symbols-outlined lg-select-chevron" aria-hidden="true">expand_more</span>
+                    </button>
+                    <div class="lg-select-menu" role="listbox" aria-label="Pilih Resolusi">
+                      <button type="button" role="option" data-value="best" data-label="best (Tertinggi)" aria-selected="true" class="lg-select-option is-selected">
+                        <span>best (Tertinggi)</span>
+                        <span class="material-symbols-outlined text-sm lg-check" aria-hidden="true">check</span>
+                      </button>
+                      <button type="button" role="option" data-value="1080p60" data-label="1080p60" aria-selected="false" class="lg-select-option">
+                        <span>1080p60</span>
+                        <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                      </button>
+                      <button type="button" role="option" data-value="720p60" data-label="720p60" aria-selected="false" class="lg-select-option">
+                        <span>720p60</span>
+                        <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                      </button>
+                      <button type="button" role="option" data-value="480p" data-label="480p" aria-selected="false" class="lg-select-option">
+                        <span>480p</span>
+                        <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                      </button>
+                    </div>
+                  </div>
+                </label>
+              </div>
+              <div class="sm:col-span-3">
+                <button id="manual-submit-btn" type="submit" class="w-full h-11 px-5 rounded-full lg-btn-primary text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2">
+                  <span class="material-symbols-outlined text-base" aria-hidden="true">play_arrow</span>
+                  <span id="manual-submit-label">Mulai Rekam</span>
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <!-- Priority Channels Table -->
+          <section class="cb-glass-pane rounded-cb-pane p-4 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+              <div>
+                <h2 class="text-lg font-bold tracking-tight text-cb-ink dark:text-white">Daftar Channel Prioritas Monitor</h2>
+                <p id="channels-subtitle" class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Seret ikon garis untuk mengubah urutan prioritas pemantauan.</p>
+              </div>
+              <button id="btn-open-add-channel" type="button" class="h-10 px-4 rounded-full lg-btn-primary text-xs font-semibold inline-flex items-center gap-1.5 transition-colors">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">add</span>
+                <span>Tambah Channel</span>
+              </button>
+            </div>
+
+            <div class="hidden md:block w-full overflow-x-auto no-scrollbar">
+              <table class="w-full border-collapse text-left">
+                <thead>
+                  <tr class="border-b border-cb-ink/10 dark:border-white/10">
+                    <th scope="col" class="py-3 pr-2 w-8"><span class="sr-only">Urutkan</span></th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">No</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Channel Kick</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Kualitas</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Format</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Auto-Rekam</th>
+                    <th scope="col" class="py-3 text-right font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="channels-tbody" class="divide-y divide-cb-ink/10 dark:divide-white/10"></tbody>
+              </table>
+            </div>
+            <div id="channels-mobile-list" class="md:hidden flex flex-col gap-3"></div>
+          </section>
+        </div>
+
+        <!-- TAB PANEL 2: VOD & Antrean Batch -->
+        <div role="tabpanel" id="panel-vod" tabindex="0" hidden class="flex flex-col gap-5">
+          <section class="cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+            <form id="vod-search-form" class="flex-1 min-w-[240px] flex flex-wrap items-end gap-3">
+              <label class="flex-1 min-w-[200px] flex flex-col gap-1.5">
+                <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Cari Daftar VOD Channel</span>
+                <div class="relative flex items-center">
+                  <span aria-hidden="true" class="material-symbols-outlined absolute left-4 text-cb-ink-muted text-lg pointer-events-none">search</span>
+                  <input id="vod-search-input" type="search" placeholder="Masukkan slug channel Kick..." class="w-full h-11 pl-11 pr-4 rounded-full lg-input font-mono text-xs text-cb-ink dark:text-white focus:border-cb-ocean focus:outline-none focus:ring-1 focus:ring-cb-ocean" />
+                </div>
+              </label>
+              <button id="btn-search-vod" type="submit" class="h-11 px-4 rounded-full bg-white/80 dark:bg-white/10 border border-black/15 dark:border-white/20 text-cb-ink dark:text-white text-xs font-semibold hover:bg-white dark:hover:bg-white/20 transition-colors inline-flex items-center gap-1.5 shrink-0">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">search</span>
+                <span>Cari VOD</span>
+              </button>
+              <button id="btn-check-res" type="button" class="h-11 px-4 rounded-full bg-white/80 dark:bg-white/10 border border-black/15 dark:border-white/20 text-cb-ink dark:text-white text-xs font-semibold hover:bg-white dark:hover:bg-white/20 transition-colors inline-flex items-center gap-1.5 shrink-0">
+                <span class="material-symbols-outlined text-base" aria-hidden="true">tune</span>
+                <span>Cek Resolusi</span>
+              </button>
+            </form>
+            <button id="btn-enqueue-batch" type="button" class="w-full sm:w-auto h-11 px-5 rounded-full lg-btn-primary text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0">
+              <span class="material-symbols-outlined text-base" aria-hidden="true">playlist_add</span>
+              <span id="btn-enqueue-label">Kirim Batch (best)</span>
+            </button>
+          </section>
+
+          <!-- Hasil Cek Resolusi Panel -->
+          <section id="vod-res-panel" hidden class="cb-glass-pane rounded-cb-pane p-4 sm:p-6 toast-enter">
+            <div class="flex flex-wrap items-start sm:items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 class="text-base sm:text-lg font-bold tracking-tight text-cb-ink dark:text-white">Resolusi Tersedia</h2>
+                <p id="res-panel-sub" class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Target aktif: <span id="res-active-label" class="font-mono font-semibold text-cb-ink dark:text-white">best</span></p>
+              </div>
+              <span class="lg-status-pill inline-flex items-center gap-2 px-3 py-1.5 rounded-full font-mono text-[11px] font-semibold uppercase tracking-wide text-cb-ink dark:text-white shrink-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="res-count-label">0 RESOLUSI</span>
+              </span>
+            </div>
+            <div id="res-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3"></div>
+          </section>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <section class="lg:col-span-7 cb-glass-pane rounded-cb-pane p-4 sm:p-6">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h2 class="text-base font-bold text-cb-ink dark:text-white">Hasil VOD: <span id="vod-result-slug" class="font-mono">-</span></h2>
+                <span id="vod-selected-count" class="font-mono text-xs text-cb-ink-muted dark:text-slate-400">0 dipilih</span>
+              </div>
+              <div class="hidden sm:block overflow-x-auto">
+                <table class="w-full border-collapse text-left">
+                  <thead>
+                    <tr class="border-b border-cb-ink/10 dark:border-white/10">
+                      <th scope="col" class="py-2.5 pr-3 w-8">
+                        <input id="vod-select-all" type="checkbox" aria-label="Pilih semua VOD" class="w-4 h-4 rounded border-cb-ink/30 text-cb-ocean focus:ring-cb-ocean" />
+                      </th>
+                      <th scope="col" class="py-2.5 pr-3 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Judul VOD</th>
+                      <th scope="col" class="py-2.5 pr-3 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Tanggal</th>
+                      <th scope="col" class="py-2.5 text-right font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Durasi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="vod-results-tbody" class="divide-y divide-cb-ink/10 dark:divide-white/10"></tbody>
+                </table>
+              </div>
+              <div id="vod-mobile-list" class="sm:hidden flex flex-col gap-2.5"></div>
+            </section>
+
+            <section class="lg:col-span-5 cb-glass-pane rounded-cb-pane p-4 sm:p-6">
+              <div class="flex items-center justify-between gap-2 mb-4">
+                <h2 class="text-base font-bold text-cb-ink dark:text-white">Antrean Aktif</h2>
+                <button id="btn-clear-queue" type="button" class="text-xs font-semibold text-cb-danger hover:underline">Bersihkan Selesai</button>
+              </div>
+              <div id="queue-list" class="flex flex-col gap-3"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- TAB PANEL 3: Rekaman Lokal -->
+        <div role="tabpanel" id="panel-recordings" tabindex="0" hidden>
+          <section class="cb-glass-pane rounded-cb-pane p-4 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-5">
+              <div>
+                <h2 class="text-lg font-bold text-cb-ink dark:text-white">Arsip Rekaman Lokal</h2>
+                <p id="recordings-total-sub" class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">File yang sedang aktif direkam otomatis dilindungi dari penghapusan.</p>
+              </div>
+              <input id="recordings-filter-input" type="search" placeholder="Filter nama file..." aria-label="Filter file rekaman" class="w-full sm:w-64 h-10 px-4 rounded-full lg-input font-mono text-xs text-cb-ink dark:text-white focus:border-cb-ocean focus:outline-none focus:ring-1 focus:ring-cb-ocean" />
+            </div>
+            <div class="hidden md:block w-full overflow-x-auto">
+              <table class="w-full border-collapse text-left">
+                <thead>
+                  <tr class="border-b border-cb-ink/10 dark:border-white/10">
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Nama File</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Status</th>
+                    <th scope="col" class="py-3 pr-4 font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Ukuran</th>
+                    <th scope="col" class="py-3 text-right font-mono text-xs uppercase text-cb-ink-muted dark:text-slate-400">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="recordings-tbody" class="divide-y divide-cb-ink/10 dark:divide-white/10"></tbody>
+              </table>
+            </div>
+            <div id="recordings-mobile-list" class="md:hidden flex flex-col gap-3"></div>
+          </section>
+        </div>
+
+        <!-- TAB PANEL 4: Log Operasional -->
+        <div role="tabpanel" id="panel-logs" tabindex="0" hidden>
+          <section class="cb-glass-pane rounded-cb-pane p-4 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 mb-4">
+              <div>
+                <h2 class="text-lg font-bold text-cb-ink dark:text-white">Log Operasional</h2>
+                <p class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Menampilkan <span id="log-count">0</span> baris terbaru dari server.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button id="btn-refresh-logs" type="button" class="h-10 px-4 rounded-full lg-btn-primary text-xs font-semibold transition-colors">Muat Ulang Log</button>
+              </div>
+            </div>
+            <div id="logs-console" class="lg-dock rounded-cb-inner text-neutral-100 p-4 font-mono text-xs space-y-1.5 overflow-x-auto max-h-96 overflow-y-auto"></div>
+          </section>
+        </div>
+
+      </main>
+    </div>
+
+    <!-- MOBILE FLOATING BOTTOM DOCK -->
+    <nav aria-label="Navigasi Bawah" class="lg:hidden fixed bottom-[max(0.85rem,env(safe-area-inset-bottom))] inset-x-3 z-40 flex justify-center pointer-events-none">
+      <div class="lg-dock pointer-events-auto flex items-center gap-1.5 text-white rounded-full p-1.5">
+        <button type="button" data-dock-tab="panel-monitor" aria-label="Monitor &amp; Rekam" class="dock-btn w-10 h-10 rounded-full bg-white text-cb-ink flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">sensors</span>
+        </button>
+        <button type="button" data-dock-tab="panel-vod" aria-label="VOD &amp; Antrean" class="dock-btn w-10 h-10 rounded-full text-white/70 hover:text-white flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">playlist_play</span>
+        </button>
+        <button type="button" data-dock-tab="panel-recordings" aria-label="Rekaman Lokal" class="dock-btn w-10 h-10 rounded-full text-white/70 hover:text-white flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">folder_open</span>
+        </button>
+        <button type="button" data-dock-tab="panel-logs" aria-label="Log Operasional" class="dock-btn w-10 h-10 rounded-full text-white/70 hover:text-white flex items-center justify-center transition-colors">
+          <span class="material-symbols-outlined text-lg" aria-hidden="true">terminal</span>
+        </button>
+        <div class="w-px h-5 bg-white/20 mx-0.5"></div>
+        <button type="button" data-action="toggle-theme" aria-label="Ubah Tema" class="w-10 h-10 rounded-full text-white/70 hover:text-white flex items-center justify-center transition-colors">
+          <span class="theme-icon material-symbols-outlined text-lg" aria-hidden="true">dark_mode</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- PIN Auth Modal -->
+    <div id="pin-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-cb-ink/40 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="pin-modal-title" hidden>
+      <div class="w-full max-w-sm max-h-[90vh] overflow-y-auto cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-col gap-4">
+        <div>
+          <h2 id="pin-modal-title" class="text-lg font-bold text-cb-ink dark:text-white">Kunci Sesi Aktif</h2>
+          <p class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Masukkan PIN akses untuk membuka kontrol perekaman.</p>
+        </div>
+        <form id="pin-form" class="flex flex-col gap-4">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">PIN Akses</span>
+            <input id="pin-input" type="password" autocomplete="current-password" placeholder="Masukkan PIN" required class="w-full h-11 px-4 rounded-full lg-input font-mono text-sm text-cb-ink dark:text-white focus:border-cb-ocean focus:outline-none focus:ring-1 focus:ring-cb-ocean" />
+            <span id="pin-error" class="text-xs text-cb-danger" hidden></span>
+          </label>
+          <button type="submit" class="w-full h-11 rounded-full lg-btn-primary text-sm font-semibold transition-colors">Masuk ke Dashboard</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Add Channel Modal -->
+    <div id="add-channel-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-cb-ink/40 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="add-channel-title" hidden>
+      <div class="w-full max-w-sm max-h-[90vh] overflow-y-auto cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-col gap-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="add-channel-title" class="text-lg font-bold text-cb-ink dark:text-white">Tambah Channel Monitor</h2>
+            <p class="text-xs text-cb-ink-muted dark:text-slate-400 mt-0.5">Channel akan ditambahkan ke daftar prioritas bawah.</p>
+          </div>
+          <button id="btn-close-add-channel" type="button" aria-label="Tutup modal tambah channel" class="w-8 h-8 rounded-full hover:bg-cb-well dark:hover:bg-white/10 flex items-center justify-center">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <form id="add-channel-form" class="flex flex-col gap-3.5">
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-semibold">Slug atau URL Channel Kick</span>
+            <input id="new-channel-slug" type="text" required placeholder="contoh: windahbasudara" class="w-full h-10 px-4 rounded-full lg-input font-mono text-xs focus:border-cb-ocean focus:outline-none" />
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-semibold">Kualitas Target</span>
+            <div class="lg-select" data-lg-select="new-channel-quality">
+              <input type="hidden" id="new-channel-quality" value="best" />
+              <button type="button" class="lg-select-trigger lg-input h-10 font-mono text-xs text-cb-ink dark:text-white" aria-haspopup="listbox" aria-expanded="false">
+                <span class="lg-select-value truncate">best</span>
+                <span class="material-symbols-outlined lg-select-chevron" aria-hidden="true">expand_more</span>
+              </button>
+              <div class="lg-select-menu" role="listbox" aria-label="Pilih Kualitas Target">
+                <button type="button" role="option" data-value="best" data-label="best" aria-selected="true" class="lg-select-option is-selected">
+                  <span>best</span>
+                  <span class="material-symbols-outlined text-sm lg-check" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="option" data-value="1080p60" data-label="1080p60" aria-selected="false" class="lg-select-option">
+                  <span>1080p60</span>
+                  <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="option" data-value="720p60" data-label="720p60" aria-selected="false" class="lg-select-option">
+                  <span>720p60</span>
+                  <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="option" data-value="480p" data-label="480p" aria-selected="false" class="lg-select-option">
+                  <span>480p</span>
+                  <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                </button>
+              </div>
+            </div>
+          </label>
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-semibold">Format Output</span>
+            <div class="lg-select" data-lg-select="new-channel-format">
+              <input type="hidden" id="new-channel-format" value="mp4" />
+              <button type="button" class="lg-select-trigger lg-input h-10 font-mono text-xs text-cb-ink dark:text-white" aria-haspopup="listbox" aria-expanded="false">
+                <span class="lg-select-value truncate">mp4</span>
+                <span class="material-symbols-outlined lg-select-chevron" aria-hidden="true">expand_more</span>
+              </button>
+              <div class="lg-select-menu" role="listbox" aria-label="Pilih Format Output">
+                <button type="button" role="option" data-value="mp4" data-label="mp4" aria-selected="true" class="lg-select-option is-selected">
+                  <span>mp4</span>
+                  <span class="material-symbols-outlined text-sm lg-check" aria-hidden="true">check</span>
+                </button>
+                <button type="button" role="option" data-value="mkv" data-label="mkv" aria-selected="false" class="lg-select-option">
+                  <span>mkv</span>
+                  <span class="material-symbols-outlined text-sm lg-check opacity-0" aria-hidden="true">check</span>
+                </button>
+              </div>
+            </div>
+          </label>
+          <label class="flex items-center gap-2.5 pt-1 text-xs font-medium cursor-pointer">
+            <input id="new-channel-auto" type="checkbox" checked class="w-4 h-4 rounded border-cb-ink/30 text-cb-ocean focus:ring-cb-ocean" />
+            <span>Aktifkan Auto-Rekam saat live</span>
+          </label>
+          <button type="submit" class="mt-1 w-full h-11 rounded-full lg-btn-primary text-sm font-semibold transition-colors">Simpan Channel</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Confirm Delete Modal -->
+    <div id="delete-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-cb-ink/40 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
+      <div class="w-full max-w-sm max-h-[90vh] overflow-y-auto cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-col gap-4">
+        <div>
+          <h2 id="delete-modal-title" class="text-lg font-bold text-cb-ink dark:text-white">Hapus File Rekaman?</h2>
+          <p class="text-xs text-cb-ink-muted dark:text-slate-400 mt-1">File <span id="delete-filename" class="font-mono font-semibold text-cb-ink dark:text-white"></span> akan dihapus permanen dari disk lokal.</p>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button id="btn-cancel-delete" type="button" class="h-10 px-4 rounded-full bg-cb-well dark:bg-cb-well-dark text-cb-ink dark:text-white text-xs font-semibold hover:bg-slate-200 dark:hover:bg-white/15">Batal</button>
+          <button id="btn-confirm-delete" type="button" class="h-10 px-4 rounded-full bg-cb-danger text-white text-xs font-semibold hover:opacity-90">Hapus Permanen</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed bottom-20 lg:bottom-6 inset-x-4 sm:inset-x-auto sm:right-6 z-50 flex flex-col gap-2 pointer-events-none sm:max-w-sm sm:w-full"></div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
