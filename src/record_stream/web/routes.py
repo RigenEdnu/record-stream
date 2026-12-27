@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Literal, Optional
 
@@ -11,6 +12,8 @@ from record_stream.core.coordinator import ConflictError, InsufficientDiskError
 from record_stream.core.logging_setup import read_filtered_logs
 from record_stream.core.recordings import ActiveFileError
 from record_stream.core.validators import normalize_kick_channel_slug, normalize_kick_target
+
+logger = logging.getLogger("record_stream.routes")
 
 
 class LoginRequest(BaseModel):
@@ -312,8 +315,9 @@ def list_vods(request: Request, channel: str = Query(..., min_length=1)) -> dict
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
     try:
         items = [v.model_dump(mode="json") for v in request.app.state.kick_client.list_vods(slug)]
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Gagal menghubungi Kick API: {exc}")
+    except Exception:
+        logger.exception("Gagal menghubungi Kick API saat mengambil daftar VOD untuk channel '%s'.", slug)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Gagal menghubungi Kick API.")
     return {"channel": slug, "items": items, "message": f"{len(items)} VOD ditemukan."}
 
 
@@ -321,8 +325,11 @@ def list_vods(request: Request, channel: str = Query(..., min_length=1)) -> dict
 def list_vod_resolutions(request: Request, url: str = Query(..., min_length=1)) -> dict:
     try:
         variants = request.app.state.kick_client.list_resolutions(url)
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Gagal membaca resolusi: {exc}")
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except Exception:
+        logger.exception("Gagal membaca resolusi stream dari upstream.")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Gagal membaca resolusi stream.")
     return {"variants": variants}
 
 

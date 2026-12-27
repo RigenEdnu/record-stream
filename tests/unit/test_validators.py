@@ -8,6 +8,7 @@ from record_stream.core.validators import (
     normalize_kick_target,
     sanitize_filename,
     resolve_safe_recording_path,
+    validate_public_http_url,
 )
 
 
@@ -34,7 +35,11 @@ def test_normalize_kick_channel_slug_rejects_invalid(bad):
         normalize_kick_channel_slug(bad)
 
 
-def test_normalize_kick_target_live_vod_and_m3u8():
+def test_normalize_kick_target_live_vod_and_m3u8(monkeypatch):
+    monkeypatch.setattr(
+        "record_stream.core.validators.socket.getaddrinfo",
+        lambda host, port, type=0: [(2, 1, 6, "", ("93.184.216.34", port))],
+    )
     assert normalize_kick_target("https://kick.com/rezaauditore", "live") == "https://kick.com/rezaauditore"
     assert normalize_kick_target("rezaauditore", "live") == "https://kick.com/rezaauditore"
     assert (
@@ -45,6 +50,31 @@ def test_normalize_kick_target_live_vod_and_m3u8():
         normalize_kick_target("https://stream.example.com/master.m3u8?tok=1", "vod")
         == "https://stream.example.com/master.m3u8?tok=1"
     )
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://127.0.0.1/live.m3u8",
+        "http://localhost/live.m3u8",
+        "http://169.254.169.254/latest/meta-data/live.m3u8",
+        "http://10.0.0.5/live.m3u8",
+        "http://192.168.1.10/live.m3u8",
+        "http://[::1]/live.m3u8",
+    ],
+)
+def test_validate_public_http_url_blocks_non_global_ips(bad_url):
+    with pytest.raises(ValueError):
+        validate_public_http_url(bad_url)
+
+
+def test_validate_public_http_url_blocks_dns_resolving_to_private_ip(monkeypatch):
+    monkeypatch.setattr(
+        "record_stream.core.validators.socket.getaddrinfo",
+        lambda host, port, type=0: [(2, 1, 6, "", ("127.0.0.1", port))],
+    )
+    with pytest.raises(ValueError):
+        normalize_kick_target("https://evil.example.com/master.m3u8", "live")
 
 
 def test_normalize_kick_target_rejects_non_kick_non_m3u8():

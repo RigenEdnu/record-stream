@@ -6,6 +6,7 @@ import logging
 import time
 from collections import defaultdict, deque
 from typing import Optional
+from urllib.parse import urlparse
 
 from fastapi import HTTPException, Request, Response, status
 
@@ -15,6 +16,7 @@ logger = logging.getLogger("record_stream.auth")
 
 SESSION_COOKIE_NAME = "record_stream_session"
 SESSION_TTL_SECONDS = 7 * 24 * 3600
+SAFE_HTTP_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 
 class PinAuthManager:
@@ -96,12 +98,33 @@ class PinAuthManager:
             value=self.create_session_token(),
             httponly=True,
             samesite="lax",
+            secure=self.settings.cookie_secure,
             path="/",
             max_age=SESSION_TTL_SECONDS,
         )
 
     def clear_session_cookie(self, response: Response) -> None:
         response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+
+    def verify_csrf_origin(self, request: Request) -> None:
+        # CSRF defense-in-depth for cookie-authenticated state-changing requests
+        if request.method.upper() in SAFE_HTTP_METHODS:
+            return
+        if not request.cookies.get(SESSION_COOKIE_NAME):
+            return
+        origin = request.headers.get("Origin", "").strip()
+        referer = request.headers.get("Referer", "").strip()
+        source = origin or referer
+        if not source:
+            return
+        parsed = urlparse(source)
+        req_host = (request.headers.get("Host") or request.url.netloc or "").strip().lower()
+        src_host = (parsed.netloc or "").strip().lower()
+        if not src_host or not req_host or src_host != req_host:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Origin request tidak valid (CSRF ditolak).",
+            )
 
     def is_authenticated(self, request: Request) -> bool:
         if not self.auth_required:
@@ -111,9 +134,13 @@ class PinAuthManager:
             return True
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
+            client_ip = request.client.host if request.client else "unknown"
+            self.check_rate_limit(client_ip)
             token = auth_header[len("Bearer ") :].strip()
             if self.verify_pin(token):
+                self.reset_failures(client_ip)
                 return True
+            self.record_failure(client_ip)
         return False
 
     def current_user(self, request: Request) -> Optional[str]:
@@ -127,3 +154,4 @@ class PinAuthManager:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Autentikasi diperlukan.",
             )
+        self.verify_csrf_origin(request)

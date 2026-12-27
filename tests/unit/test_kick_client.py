@@ -91,3 +91,21 @@ def test_resolve_vod_stream_url_uses_web_kick_for_uuidv7():
         "https://kick.com/rezaauditore/videos/019abc00-0000-7000-8000-000000000001"
     )
     assert resolved == "https://stream.example.com/vod/master.m3u8"
+
+
+def test_list_resolutions_blocks_ssrf_redirect(monkeypatch):
+    import pytest
+
+    def fake_getaddrinfo(host, port, type=0):
+        if host == "cdn.example.com":
+            return [(2, 1, 6, "", ("93.184.216.34", port))]
+        return [(2, 1, 6, "", ("127.0.0.1", port))]
+
+    monkeypatch.setattr("record_stream.core.validators.socket.getaddrinfo", fake_getaddrinfo)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "http://127.0.0.1:8080/internal.m3u8"})
+
+    client = _mock_client(handler)
+    with pytest.raises(ValueError):
+        client.list_resolutions("https://cdn.example.com/master.m3u8")

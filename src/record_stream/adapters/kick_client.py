@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Optional
+from urllib.parse import urljoin
 
 import httpx
 
@@ -11,6 +12,7 @@ from record_stream.core.validators import (
     is_valid_m3u8_url,
     normalize_kick_channel_slug,
     parse_kick_vod_url,
+    validate_public_http_url,
 )
 
 DEFAULT_HEADERS = {
@@ -59,13 +61,27 @@ class KickClient:
         self._timeout = timeout_seconds
         self._transport = transport
 
-    def _client(self) -> httpx.Client:
+    def _client(self, follow_redirects: bool = False) -> httpx.Client:
         return httpx.Client(
             headers=DEFAULT_HEADERS,
             timeout=self._timeout,
-            follow_redirects=True,
+            follow_redirects=follow_redirects,
             transport=self._transport,
         )
+
+    def _get_public_url(self, client: httpx.Client, url: str, max_redirects: int = 3) -> httpx.Response:
+        # Validate initial target and every redirect hop to prevent SSRF bypass via 3xx
+        current = validate_public_http_url(url)
+        for _ in range(max_redirects + 1):
+            resp = client.get(current, follow_redirects=False)
+            if resp.is_redirect:
+                location = resp.headers.get("location")
+                if not location:
+                    raise ValueError("Redirect tidak memiliki header Location.")
+                current = validate_public_http_url(urljoin(current, location))
+                continue
+            return resp
+        raise ValueError("Terlalu banyak redirect pada URL stream.")
 
     def get_channel_info(self, slug_or_url: str) -> ChannelLiveInfo:
         slug = normalize_kick_channel_slug(slug_or_url)
@@ -178,7 +194,8 @@ class KickClient:
                     return ["best", "worst"]
                 target = info.playback_url
 
-        with self._client() as client:
-            resp = client.get(target)
+        validate_public_http_url(target)
+        with self._client(follow_redirects=False) as client:
+            resp = self._get_public_url(client, target)
             resp.raise_for_status()
             return parse_master_m3u8_variants(resp.text)

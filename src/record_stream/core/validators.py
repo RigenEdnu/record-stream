@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ipaddress
 import re
+import socket
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,6 +33,36 @@ def normalize_kick_channel_slug(raw: str) -> str:
     return slug
 
 
+def validate_public_http_url(url: str) -> str:
+    # SSRF defense: resolve hostname and require every address to be globally routable
+    value = (url or "").strip()
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL harus memakai skema http/https dan hostname yang valid.")
+    hostname = parsed.hostname.strip().lower()
+    if hostname in {"localhost"} or hostname.endswith(".local"):
+        raise ValueError("Host internal/loopback tidak diizinkan.")
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        ip_literal = ipaddress.ip_address(hostname)
+    except ValueError:
+        try:
+            infos = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
+        except OSError as exc:
+            raise ValueError(f"Hostname tidak dapat di-resolve: {hostname}") from exc
+        if not infos:
+            raise ValueError(f"Hostname tidak memiliki alamat IP: {hostname}")
+        addresses = {ipaddress.ip_address(info[4][0]) for info in infos}
+    else:
+        addresses = {ip_literal}
+
+    for addr in addresses:
+        if not addr.is_global:
+            raise ValueError("URL menuju IP privat, loopback, atau non-global tidak diizinkan.")
+    return value
+
+
 def is_valid_m3u8_url(url: str) -> bool:
     value = (url or "").strip()
     if not value:
@@ -54,7 +86,7 @@ def normalize_kick_target(raw: str, mode: str) -> str:
     if not value:
         raise ValueError("URL target wajib diisi.")
     if is_valid_m3u8_url(value):
-        return value
+        return validate_public_http_url(value)
     if mode == "live":
         slug = normalize_kick_channel_slug(value)
         return f"https://kick.com/{slug}"

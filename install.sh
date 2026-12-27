@@ -12,11 +12,13 @@ BRANCH="${BRANCH:-main}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/record-stream}"
 SERVICE_NAME="${SERVICE_NAME:-record-stream}"
 APP_USER_SYS="${APP_USER_SYS:-recordstream}"
-HOST="${HOST:-0.0.0.0}"
+HOST="${HOST:-}"
 PORT="${PORT:-8000}"
 CHECK_INTERVAL="${CHECK_INTERVAL:-45}"
 MIN_FREE_DISK_GB="${MIN_FREE_DISK_GB:-1.5}"
 APP_PIN="${APP_PIN:-}"
+COOKIE_SECURE="${COOKIE_SECURE:-false}"
+ENABLE_API_DOCS="${ENABLE_API_DOCS:-false}"
 IA_ACCESS_KEY="${IA_ACCESS_KEY:-}"
 IA_SECRET_KEY="${IA_SECRET_KEY:-}"
 IA_IDENTIFIER_PREFIX="${IA_IDENTIFIER_PREFIX:-}"
@@ -26,6 +28,19 @@ IA_DELETE_AFTER_UPLOAD="${IA_DELETE_AFTER_UPLOAD:-false}"
 if [[ "${EUID}" -ne 0 ]]; then
   echo "Harap jalankan sebagai root (sudo bash install.sh)." >&2
   exit 1
+fi
+
+# Secure default: require APP_PIN or keep service bound to loopback unless caller explicitly overrides HOST
+if [[ -z "${APP_PIN}" ]]; then
+  if [[ -z "${HOST}" ]]; then
+    HOST="127.0.0.1"
+    echo "PERINGATAN: APP_PIN kosong, HOST diset ke 127.0.0.1 (lokal/reverse proxy saja)."
+  else
+    echo "Error: APP_PIN wajib diisi jika HOST di-override ke '${HOST}'." >&2
+    exit 1
+  fi
+elif [[ -z "${HOST}" ]]; then
+  HOST="0.0.0.0"
 fi
 
 echo "[1/6] Memeriksa paket sistem..."
@@ -85,6 +100,8 @@ MIN_FREE_DISK_GB=${MIN_FREE_DISK_GB}
 APP_PIN=${APP_PIN}
 APP_USER=admin
 APP_SECRET=${GEN_SECRET}
+COOKIE_SECURE=${COOKIE_SECURE}
+ENABLE_API_DOCS=${ENABLE_API_DOCS}
 IA_ACCESS_KEY=${IA_ACCESS_KEY}
 IA_SECRET_KEY=${IA_SECRET_KEY}
 IA_IDENTIFIER_PREFIX=${IA_IDENTIFIER_PREFIX}

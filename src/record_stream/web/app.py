@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Callable, Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 
 from record_stream.adapters.ia_uploader import InternetArchiveUploader
@@ -79,7 +79,23 @@ def create_app(
             latest_state.monitor_enabled = True
             store.save_monitor_state(latest_state)
 
-    app = FastAPI(title="Kick Stream Monitor & Recorder", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(
+        title="Kick Stream Monitor & Recorder",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url="/docs" if cfg.enable_api_docs else None,
+        redoc_url="/redoc" if cfg.enable_api_docs else None,
+        openapi_url="/openapi.json" if cfg.enable_api_docs else None,
+    )
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "same-origin")
+        return response
+
     app.state.settings = cfg
     app.state.store = store
     app.state.kick_client = kick
