@@ -146,3 +146,39 @@ def test_coordinator_triggers_ia_auto_upload_on_complete(tmp_path: Path) -> None
     assert call["channel_slug"] == "rezaauditore"
     assert call["source_url"] == "https://kick.com/rezaauditore/videos/1"
     assert call["recorded_at"] is not None
+
+
+def test_uploader_reports_progress_during_upload_and_resets_after(tmp_path: Path) -> None:
+    sample = tmp_path / "progress_test.mp4"
+    payload = b"x" * (1024 * 1024 + 256 * 1024)
+    sample.write_bytes(payload)
+    seen_bytes: list[int] = []
+    snapshots: list[dict] = []
+    uploader: InternetArchiveUploader
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        snap = uploader.get_status()
+        if snap is not None:
+            snapshots.append(snap)
+        return httpx.Response(200, text="ok")
+
+    transport = httpx.MockTransport(handler)
+    uploader = InternetArchiveUploader(
+        access_key="acc123",
+        secret_key="sec456",
+        http_client_factory=lambda: httpx.Client(transport=transport),
+    )
+
+    chunks = list(uploader._file_chunks(sample, on_chunk=seen_bytes.append))
+    assert len(chunks) == 2
+    assert seen_bytes == [1024 * 1024, len(payload)]
+
+    assert uploader.get_status() is None
+    uploader.upload_file(sample, channel_slug="rezaauditore")
+
+    assert snapshots
+    assert snapshots[0]["channel_slug"] == "rezaauditore"
+    assert snapshots[0]["total_bytes"] == len(payload)
+    assert snapshots[0]["uploaded_bytes"] == len(payload)
+    assert snapshots[0]["progress_pct"] == 100.0
+    assert uploader.get_status() is None

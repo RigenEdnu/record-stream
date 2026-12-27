@@ -447,6 +447,53 @@
       background: #ffffff;
       color: #090b0e;
     }
+    .lsdt-worker-badges {
+      position: absolute;
+      right: calc(0.08738 * 100cqw);
+      top: calc(0.104 * 100cqw);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: calc(0.018 * 100cqw);
+      max-width: calc(0.46 * 100cqw);
+      flex-wrap: nowrap;
+    }
+    .lsdt-worker-pill {
+      padding: calc(0.016 * 100cqw) calc(0.036 * 100cqw);
+      border-radius: 9999px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      color: #ffffff;
+      font-family: "JetBrains Mono", monospace;
+      font-size: calc(0.042 * 100cqw);
+      line-height: 1.1;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    .lsdt-worker-pill.is-live {
+      background: rgba(16, 185, 129, 0.24);
+      border-color: rgba(16, 185, 129, 0.65);
+    }
+    .lsdt-worker-pill.is-vod {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: rgba(56, 189, 248, 0.6);
+    }
+    .lsdt-worker-pill.is-upload {
+      background: rgba(245, 158, 11, 0.24);
+      border-color: rgba(245, 158, 11, 0.65);
+    }
+    .lsdt-action-worker {
+      top: auto;
+      bottom: calc(0.195 * 100cqw);
+      right: calc(0.08738 * 100cqw);
+      height: calc(0.1 * 100cqw);
+      padding: 0 calc(0.044 * 100cqw);
+      font-size: calc(0.046 * 100cqw);
+    }
     .lsdt-badge {
       position: absolute;
       right: calc(0.08738 * 100cqw);

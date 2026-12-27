@@ -52,17 +52,35 @@ class InternetArchiveUploader:
         self.collection = collection.strip() or DEFAULT_COLLECTION
         self.delete_after_upload = bool(delete_after_upload)
         self._client_factory = http_client_factory or (lambda: httpx.Client(timeout=httpx.Timeout(30.0, write=None, read=120.0)))
+        self._lock = threading.Lock()
+        self._active_upload: Optional[dict] = None
+        self._pending_count: int = 0
 
     @property
     def enabled(self) -> bool:
         return bool(self.access_key and self.secret_key)
 
-    def _file_chunks(self, path: Path, chunk_size: int = 1024 * 1024):
+    def get_status(self) -> Optional[dict]:
+        with self._lock:
+            if self._active_upload is None:
+                return None
+            return dict(self._active_upload)
+
+    def _file_chunks(
+        self,
+        path: Path,
+        chunk_size: int = 1024 * 1024,
+        on_chunk: Optional[Callable[[int], None]] = None,
+    ):
+        sent = 0
         with path.open("rb") as fh:
             while True:
                 chunk = fh.read(chunk_size)
                 if not chunk:
                     break
+                sent += len(chunk)
+                if on_chunk is not None:
+                    on_chunk(sent)
                 yield chunk
 
     def upload_file(
@@ -86,6 +104,7 @@ class InternetArchiveUploader:
             recorded_at=dt,
         )
         filename = file_path.name
+        total_bytes = file_path.stat().st_size
         url = f"{IA_S3_BASE}/{quote(identifier, safe='')}/{quote(filename, safe='')}"
 
         if channel_slug:
@@ -103,17 +122,49 @@ class InternetArchiveUploader:
             "x-archive-meta-date": dt.strftime("%Y-%m-%d"),
             "x-archive-meta-title": item_title[:200],
             "x-archive-meta-collection": self.collection,
-            "x-archive-size-hint": str(file_path.stat().st_size),
-            "Content-Length": str(file_path.stat().st_size),
+            "x-archive-size-hint": str(total_bytes),
+            "Content-Length": str(total_bytes),
         }
         if description:
             headers["x-archive-meta-description"] = description[:500]
 
+        started_at = datetime.now(timezone.utc)
+        with self._lock:
+            self._active_upload = {
+                "filename": filename,
+                "channel_slug": channel_slug or "upload",
+                "identifier": identifier,
+                "uploaded_bytes": 0,
+                "total_bytes": total_bytes,
+                "uploaded_mb": 0.0,
+                "total_mb": round(total_bytes / (1024**2), 2),
+                "progress_pct": 0.0 if total_bytes > 0 else 100.0,
+                "started_at": started_at.isoformat(),
+                "duration_seconds": 0,
+                "pending_files": self._pending_count,
+            }
+
+        def _on_chunk(sent: int) -> None:
+            pct = round(min(100.0, (sent / total_bytes) * 100.0), 1) if total_bytes > 0 else 100.0
+            elapsed = max(0, int((datetime.now(timezone.utc) - started_at).total_seconds()))
+            with self._lock:
+                if self._active_upload is not None and self._active_upload.get("filename") == filename:
+                    self._active_upload["uploaded_bytes"] = sent
+                    self._active_upload["uploaded_mb"] = round(sent / (1024**2), 2)
+                    self._active_upload["progress_pct"] = pct
+                    self._active_upload["duration_seconds"] = elapsed
+                    self._active_upload["pending_files"] = self._pending_count
+
         logger.info("IA upload mulai: %s -> https://archive.org/details/%s", filename, identifier)
-        with self._client_factory() as client:
-            resp = client.put(url, headers=headers, content=self._file_chunks(file_path))
-        if resp.status_code >= 400:
-            raise RuntimeError(f"IA upload gagal ({resp.status_code}): {resp.text[:300]}")
+        try:
+            with self._client_factory() as client:
+                resp = client.put(url, headers=headers, content=self._file_chunks(file_path, on_chunk=_on_chunk))
+            if resp.status_code >= 400:
+                raise RuntimeError(f"IA upload gagal ({resp.status_code}): {resp.text[:300]}")
+        finally:
+            with self._lock:
+                if self._active_upload is not None and self._active_upload.get("filename") == filename:
+                    self._active_upload = None
 
         item_url = f"https://archive.org/details/{identifier}"
         logger.info("IA upload selesai: %s -> %s", filename, item_url)
@@ -136,6 +187,9 @@ class InternetArchiveUploader:
         if not targets:
             return None
 
+        with self._lock:
+            self._pending_count += len(targets)
+
         def _worker() -> None:
             for p in targets:
                 try:
@@ -148,6 +202,9 @@ class InternetArchiveUploader:
                     )
                 except Exception as exc:
                     logger.error("IA auto-upload gagal untuk %s: %s", p.name, exc)
+                finally:
+                    with self._lock:
+                        self._pending_count = max(0, self._pending_count - 1)
 
         thread = threading.Thread(
             target=_worker,

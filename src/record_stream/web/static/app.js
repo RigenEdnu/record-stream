@@ -661,11 +661,13 @@ function syncStatusUI(data) {
   const ws = data.worker_state || 'idle';
   const mon = data.monitor || {};
   const job = data.active_job || null;
+  const upload = data.active_upload || null;
   const disk = data.disk || {};
   const qs = data.queue_summary || {};
 
   appState.workerState = ws;
   appState.activeJob = job;
+  appState.activeUpload = upload;
   appState.monitorEnabled = Boolean(mon.enabled);
   appState.pausedForVod = Boolean(mon.paused_for_vod);
 
@@ -677,6 +679,11 @@ function syncStatusUI(data) {
     gDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)] rec-dot shrink-0';
     gState.textContent = ws === 'recording' ? 'MEREKAM AKTIF' : ws.toUpperCase();
     gMeta.textContent = (job.channel_slug || 'stream') + ' · ' + fmtDuration(job.duration_seconds);
+  } else if (upload) {
+    const upPct = Math.max(0, Math.min(100, Math.round(Number(upload.progress_pct || 0))));
+    gDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 rec-dot shrink-0';
+    gState.textContent = 'UPLOAD IA';
+    gMeta.textContent = (upload.channel_slug || 'upload') + ' · ' + upPct + '%';
   } else if (mon.paused_for_vod) {
     gDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
     gState.textContent = 'DIJEDA VOD';
@@ -694,6 +701,28 @@ function syncStatusUI(data) {
   // Tile 1: Worker
   const stopBtn = $('btn-stop-active');
   const wDot = $('worker-live-dot');
+  const badgeLive = $('worker-badge-live');
+  const badgeVod = $('worker-badge-vod');
+  const badgeUpload = $('worker-badge-upload');
+  const hasUploadPct = upload && typeof upload.progress_pct === 'number' && Number.isFinite(upload.progress_pct);
+  const uploadPct = hasUploadPct ? Math.max(0, Math.min(100, Math.round(upload.progress_pct))) : null;
+
+  if (badgeLive) {
+    const isLive = Boolean(job && job.mode === 'live');
+    badgeLive.hidden = !isLive;
+    badgeLive.className = isLive ? 'lsdt-worker-pill is-live' : 'lsdt-worker-pill';
+  }
+  if (badgeVod) {
+    const isVod = Boolean(job && job.mode === 'vod');
+    badgeVod.hidden = !isVod;
+    badgeVod.className = isVod ? 'lsdt-worker-pill is-vod' : 'lsdt-worker-pill';
+  }
+  if (badgeUpload) {
+    badgeUpload.hidden = !upload;
+    badgeUpload.className = upload ? 'lsdt-worker-pill is-upload' : 'lsdt-worker-pill';
+    badgeUpload.textContent = upload && uploadPct !== null ? 'UPLOAD ' + uploadPct + '%' : 'UPLOAD';
+  }
+
   if (job) {
     const sizeLabel = fmtSizeFromMb(job.file_size_mb);
     const rateLabel = job.bitrate_kbps > 0 ? Math.round(job.bitrate_kbps) + ' kbps' : '-';
@@ -720,6 +749,20 @@ function syncStatusUI(data) {
         labels: [sizeLabel, rateLabel],
       });
     }
+  } else if (upload) {
+    const sentLabel = fmtSizeFromMb(upload.uploaded_mb || 0);
+    const totalLabel = fmtSizeFromMb(upload.total_mb || 0);
+    $('worker-channel-name').textContent = upload.channel_slug || 'upload';
+    $('worker-quality-pill').textContent = 'IA';
+    $('worker-duration-label').textContent = fmtDuration(upload.duration_seconds || 0);
+    wDot.className = 'lsdt-live-dot rec-dot';
+    stopBtn.hidden = true;
+    updateTile('tile-worker', {
+      value: uploadPct !== null ? String(uploadPct) : '--',
+      unit: '%',
+      visualValue: uploadPct !== null ? uploadPct / 100 : 0,
+      labels: [sentLabel, totalLabel],
+    });
   } else {
     $('worker-channel-name').textContent = 'Idle';
     $('worker-quality-pill').textContent = '-';

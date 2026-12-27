@@ -162,6 +162,9 @@ def get_status(request: Request) -> dict:
             "total_segments": job.total_segments,
         }
 
+    ia_uploader = getattr(request.app.state, "ia_uploader", None)
+    upload_payload = ia_uploader.get_status() if ia_uploader and hasattr(ia_uploader, "get_status") else None
+
     return {
         "worker_state": coord.worker_state(),
         "monitor": {
@@ -171,6 +174,7 @@ def get_status(request: Request) -> dict:
             "last_scan_at": monitor.last_scan_at.isoformat() if monitor.last_scan_at else None,
         },
         "active_job": active_payload,
+        "active_upload": upload_payload,
         "disk": coord.get_disk_stats(),
         "queue_summary": qr.summary(),
     }
