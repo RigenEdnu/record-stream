@@ -17,12 +17,18 @@ class AppSettings(BaseModel):
     app_pin: str = ""
     app_user: str = "admin"
     app_secret: str = ""
+    ia_access_key: str = ""
+    ia_secret_key: str = ""
+    ia_identifier_prefix: str = ""
+    ia_collection: str = ""
+    ia_delete_after_upload: bool = False
 
     @classmethod
     def from_env(cls) -> AppSettings:
         data_dir = Path(os.getenv("DATA_DIR", "./data"))
         default_log = data_dir / "app.log"
         raw_secret = os.getenv("APP_SECRET", "")
+        raw_delete = os.getenv("IA_DELETE_AFTER_UPLOAD", "").strip().lower()
         return cls(
             host=os.getenv("HOST", "0.0.0.0"),
             port=int(os.getenv("PORT", "8000")),
@@ -34,4 +40,9 @@ class AppSettings(BaseModel):
             app_pin=os.getenv("APP_PIN", ""),
             app_user=os.getenv("APP_USER", "admin") or "admin",
             app_secret=raw_secret or secrets.token_hex(32),
+            ia_access_key=os.getenv("IA_ACCESS_KEY", "").strip(),
+            ia_secret_key=os.getenv("IA_SECRET_KEY", "").strip(),
+            ia_identifier_prefix=os.getenv("IA_IDENTIFIER_PREFIX", "").strip(),
+            ia_collection=os.getenv("IA_COLLECTION", "").strip(),
+            ia_delete_after_upload=raw_delete in {"1", "true", "yes", "on"},
         )

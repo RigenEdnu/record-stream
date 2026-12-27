@@ -26,7 +26,9 @@ Buka `http://127.0.0.1:8000`.
 
 ## Variabel Environment
 
-Lihat `.env.example`: `HOST`, `PORT`, `DATA_DIR`, `SAVE_FOLDER`, `LOG_FILE`, `CHECK_INTERVAL`, `MIN_FREE_DISK_GB`, `APP_PIN`, `APP_USER`, `APP_SECRET`.
+Lihat `.env.example`: `HOST`, `PORT`, `DATA_DIR`, `SAVE_FOLDER`, `LOG_FILE`, `CHECK_INTERVAL`, `MIN_FREE_DISK_GB`, `APP_PIN`, `APP_USER`, `APP_SECRET`, serta opsional auto-upload Internet Archive: `IA_ACCESS_KEY`, `IA_SECRET_KEY`, `IA_IDENTIFIER_PREFIX`, `IA_COLLECTION`, `IA_DELETE_AFTER_UPLOAD`.
+
+Jika `IA_ACCESS_KEY` dan `IA_SECRET_KEY` diisi, setiap rekaman yang selesai (atau dihentikan manual dan sudah di-remux) otomatis di-upload ke Internet Archive di background via S3 API. Kosongkan keduanya untuk menonaktifkan auto-upload.
 
 ## Instalasi Otomatis VPS (Ubuntu/Debian + systemd)
 

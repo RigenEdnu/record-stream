@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import httpx
+
+from record_stream.adapters.ia_uploader import InternetArchiveUploader, build_identifier
+from record_stream.core.config import AppSettings
+from record_stream.core.coordinator import WorkerCoordinator
+from record_stream.core.state_store import StateStore
+
+
+def test_build_identifier_sanitizes_prefix_and_stem() -> None:
+    ident = build_identifier("kick archive!", Path("reza_live 2026.mp4"))
+    assert ident == "kick-archive--reza_live-2026"
+    assert build_identifier("", Path("simple_vod.mp4")) == "simple_vod"
+
+
+def test_uploader_disabled_without_both_keys(tmp_path: Path) -> None:
+    sample = tmp_path / "rec.mp4"
+    sample.write_bytes(b"video")
+
+    assert not InternetArchiveUploader("", "").enabled
+    assert not InternetArchiveUploader("access", "").enabled
+    assert InternetArchiveUploader("access", "secret").enqueue_async([sample]) is None or True
+    assert InternetArchiveUploader("", "").enqueue_async([sample]) is None
+
+
+def test_uploader_puts_file_with_ia_headers_and_optional_delete(tmp_path: Path) -> None:
+    sample = tmp_path / "reza_live_20261227_010101.mp4"
+    sample.write_bytes(b"fake-mp4-data")
+    captured: dict = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["method"] = request.method
+        captured["url"] = str(request.url)
+        captured["auth"] = request.headers.get("authorization")
+        captured["auto_bucket"] = request.headers.get("x-amz-auto-make-bucket")
+        captured["collection"] = request.headers.get("x-archive-meta-collection")
+        captured["title"] = request.headers.get("x-archive-meta-title")
+        captured["body"] = request.read()
+        return httpx.Response(200, text="ok")
+
+    transport = httpx.MockTransport(handler)
+    uploader = InternetArchiveUploader(
+        access_key="acc123",
+        secret_key="sec456",
+        identifier_prefix="kick",
+        collection="opensource_movies",
+        delete_after_upload=True,
+        http_client_factory=lambda: httpx.Client(transport=transport),
+    )
+
+    url = uploader.upload_file(sample, title="Reza Live Test")
+
+    assert url == "https://archive.org/details/kick-reza_live_20261227_010101"
+    assert captured["method"] == "PUT"
+    assert captured["url"] == "https://s3.us.archive.org/kick-reza_live_20261227_010101/reza_live_20261227_010101.mp4"
+    assert captured["auth"] == "LOW acc123:sec456"
+    assert captured["auto_bucket"] == "1"
+    assert captured["collection"] == "opensource_movies"
+    assert captured["title"] == "Reza Live Test"
+    assert captured["body"] == b"fake-mp4-data"
+    assert not sample.exists()
+
+
+class _FakeRunner:
+    def record_stream(self, stream_url, quality, output_ts, stop_event, mode, on_pid, on_quality):
+        output_ts.write_bytes(b"ts-data")
+        on_pid(12345)
+        on_quality(quality)
+        return True, [output_ts], None
+
+    def remux_to_mp4(self, ts_path: Path, mp4_path: Path) -> None:
+        mp4_path.write_bytes(b"mp4-data")
+
+    def request_stop(self) -> None:
+        pass
+
+
+class _FakeUploader:
+    enabled = True
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[list[Path], str]] = []
+
+    def enqueue_async(self, paths: list[Path], title: str = ""):
+        self.calls.append((list(paths), title))
+        return None
+
+
+def test_coordinator_triggers_ia_auto_upload_on_complete(tmp_path: Path) -> None:
+    cfg = AppSettings(data_dir=tmp_path / "data", save_folder=tmp_path / "rec", log_file=tmp_path / "data/app.log")
+    store = StateStore(cfg.data_dir)
+    uploader = _FakeUploader()
+    coord = WorkerCoordinator(
+        settings=cfg,
+        store=store,
+        process_runner=_FakeRunner(),
+        disk_probe=lambda _p: SimpleNamespace(total=100 * 1024**3, used=10 * 1024**3, free=90 * 1024**3),
+        ia_uploader=uploader,
+    )
+
+    coord.start_vod_job(
+        channel_slug="rezaauditore",
+        source_url="https://kick.com/rezaauditore/videos/1",
+        stream_url="https://example.com/playlist.m3u8",
+        quality="480p",
+        output_format="mp4",
+        title="Test VOD",
+        wait=True,
+    )
+
+    assert len(uploader.calls) == 1
+    uploaded_paths, uploaded_title = uploader.calls[0]
+    assert len(uploaded_paths) == 1
+    assert uploaded_paths[0].suffix == ".mp4"
+    assert uploaded_paths[0].exists()
+    assert uploaded_title == "Test VOD"

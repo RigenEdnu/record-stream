@@ -7,6 +7,7 @@ from typing import Callable, Optional
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from record_stream.adapters.ia_uploader import InternetArchiveUploader
 from record_stream.adapters.kick_client import KickClient
 from record_stream.adapters.process_runner import ProcessRunner
 from record_stream.core.config import AppSettings
@@ -34,7 +35,20 @@ def create_app(
     store = StateStore(cfg.data_dir, default_interval_seconds=cfg.check_interval_seconds)
     kick = kick_client or KickClient()
     runner = process_runner or ProcessRunner()
-    coordinator = WorkerCoordinator(settings=cfg, store=store, process_runner=runner, disk_probe=disk_probe)
+    ia_uploader = InternetArchiveUploader(
+        access_key=cfg.ia_access_key,
+        secret_key=cfg.ia_secret_key,
+        identifier_prefix=cfg.ia_identifier_prefix,
+        collection=cfg.ia_collection,
+        delete_after_upload=cfg.ia_delete_after_upload,
+    )
+    coordinator = WorkerCoordinator(
+        settings=cfg,
+        store=store,
+        process_runner=runner,
+        disk_probe=disk_probe,
+        ia_uploader=ia_uploader,
+    )
     monitor = MonitorService(store=store, kick_client=kick, coordinator=coordinator)
     queue_runner = VodQueueRunner(store=store, kick_client=kick, coordinator=coordinator)
     recordings = RecordingsService(
@@ -70,6 +84,7 @@ def create_app(
     app.state.store = store
     app.state.kick_client = kick
     app.state.process_runner = runner
+    app.state.ia_uploader = ia_uploader
     app.state.coordinator = coordinator
     app.state.monitor = monitor
     app.state.queue_runner = queue_runner

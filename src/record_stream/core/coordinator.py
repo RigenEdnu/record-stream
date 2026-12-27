@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
+from record_stream.adapters.ia_uploader import InternetArchiveUploader
 from record_stream.adapters.process_runner import ProcessRunner
 from record_stream.core.config import AppSettings
 from record_stream.core.models import JobMode, JobState, OutputFormat, RecordingJob, utc_now
@@ -31,11 +32,13 @@ class WorkerCoordinator:
         store: StateStore,
         process_runner: ProcessRunner,
         disk_probe: Optional[Callable[[Path], object]] = None,
+        ia_uploader: Optional[InternetArchiveUploader] = None,
     ) -> None:
         self.settings = settings
         self.store = store
         self.process_runner = process_runner
         self._disk_probe = disk_probe or shutil.disk_usage
+        self.ia_uploader = ia_uploader
 
         self._lock = threading.Lock()
         self._active_job: Optional[RecordingJob] = None
@@ -366,6 +369,7 @@ class WorkerCoordinator:
             with self._lock:
                 self._active_files.update(p.name for p in created_paths)
 
+            output_paths: list[Path] = []
             if job.output_format == "mp4":
                 with self._lock:
                     if self._active_job and self._active_job.job_id == job.job_id:
@@ -375,18 +379,22 @@ class WorkerCoordinator:
                     self.process_runner.remux_to_mp4(created_paths[0], final_path)
                     if created_paths[0].exists():
                         created_paths[0].unlink(missing_ok=True)
+                    output_paths = [final_path]
                 else:
                     # Keep each reconnect segment remuxed separately to avoid unsafe concat
                     for idx, seg in enumerate(created_paths):
                         out_seg = final_path if idx == 0 else final_path.with_name(f"{final_path.stem}_part{idx + 1}.mp4")
                         self.process_runner.remux_to_mp4(seg, out_seg)
                         seg.unlink(missing_ok=True)
+                        output_paths.append(out_seg)
             else:
                 if len(created_paths) == 1:
                     final_path = created_paths[0]
+                    output_paths = [final_path]
                 else:
                     # Keep final_path as primary and preserve all reconnect segment names in order
                     final_path = created_paths[0]
+                    output_paths = list(created_paths)
                     logger.info(
                         "Multi-segmen TS tersimpan (%d bagian): %s",
                         len(created_paths),
@@ -395,10 +403,14 @@ class WorkerCoordinator:
                     output_ref = ", ".join(str(p) for p in created_paths)
                     final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
                     self._finish_job(job.job_id, final_state, output_ref, error_msg)
+                    if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
+                        self.ia_uploader.enqueue_async(output_paths, title=job.title)
                     return
 
             final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
             self._finish_job(job.job_id, final_state, str(final_path), error_msg)
+            if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
+                self.ia_uploader.enqueue_async(output_paths, title=job.title)
         except Exception as exc:
             logger.exception("Error pada job perekaman %s: %s", job.job_id, exc)
             self._finish_job(job.job_id, JobState.FAILED, None, str(exc)[:500])
