@@ -28,6 +28,20 @@ Buka `http://127.0.0.1:8000`.
 
 Lihat `.env.example`: `HOST`, `PORT`, `DATA_DIR`, `SAVE_FOLDER`, `LOG_FILE`, `CHECK_INTERVAL`, `MIN_FREE_DISK_GB`, `APP_PIN`, `APP_USER`, `APP_SECRET`.
 
+## Instalasi Otomatis VPS (Ubuntu/Debian + systemd)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/RigenEdnu/record-stream/main/install.sh | sudo bash
+```
+
+Opsional dengan override env (contoh langsung set PIN dan port):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/RigenEdnu/record-stream/main/install.sh | sudo APP_PIN="123456" PORT="8000" bash
+```
+
+Script `install.sh` akan memasang dependensi (`ffmpeg`, Python, `streamlink`), membuat user sistem `recordstream`, menyiapkan `.venv` dan `.env`, lalu mendaftarkan serta menjalankan service `systemd` `record-stream` secara otomatis saat boot.
+
 ## Pengujian Offline
 
 ```bash
