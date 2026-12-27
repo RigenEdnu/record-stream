@@ -62,7 +62,7 @@ fi
 
 echo "[2/6] Menyiapkan user sistem ${APP_USER_SYS}..."
 if ! id -u "${APP_USER_SYS}" >/dev/null 2>&1; then
-  useradd --system --create-home --home-dir "${INSTALL_DIR}" --shell /usr/sbin/nologin "${APP_USER_SYS}"
+  useradd --system --no-create-home --home-dir "${INSTALL_DIR}" --shell /usr/sbin/nologin "${APP_USER_SYS}"
 fi
 
 echo "[3/6] Clone / update repo ${REPO_URL} (${BRANCH})..."
