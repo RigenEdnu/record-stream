@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,9 +12,11 @@ from record_stream.core.coordinator import WorkerCoordinator
 from record_stream.core.state_store import StateStore
 
 
-def test_build_identifier_sanitizes_prefix_and_stem() -> None:
-    ident = build_identifier("kick archive!", Path("reza_live 2026.mp4"))
-    assert ident == "kick-archive--reza_live-2026"
+def test_build_identifier_matches_archive_format() -> None:
+    dt = datetime(2026, 12, 26, 18, 30, 27, tzinfo=timezone.utc)
+    ident = build_identifier("", Path("kick_rezaauditore_live.mp4"), channel_slug="rezaauditore", recorded_at=dt)
+    assert ident == "kick-stream-rezaauditore-20261226-183027"
+    assert build_identifier("kick archive!", Path("reza_live 2026.mp4")) == "kick-archive--reza_live-2026"
     assert build_identifier("", Path("simple_vod.mp4")) == "simple_vod"
 
 
@@ -23,12 +26,11 @@ def test_uploader_disabled_without_both_keys(tmp_path: Path) -> None:
 
     assert not InternetArchiveUploader("", "").enabled
     assert not InternetArchiveUploader("access", "").enabled
-    assert InternetArchiveUploader("access", "secret").enqueue_async([sample]) is None or True
     assert InternetArchiveUploader("", "").enqueue_async([sample]) is None
 
 
-def test_uploader_puts_file_with_ia_headers_and_optional_delete(tmp_path: Path) -> None:
-    sample = tmp_path / "reza_live_20261227_010101.mp4"
+def test_uploader_puts_file_with_matching_ia_metadata_and_optional_delete(tmp_path: Path) -> None:
+    sample = tmp_path / "kick_rezaauditore_live_20261226_140421.mp4"
     sample.write_bytes(b"fake-mp4-data")
     captured: dict = {}
 
@@ -38,7 +40,11 @@ def test_uploader_puts_file_with_ia_headers_and_optional_delete(tmp_path: Path) 
         captured["auth"] = request.headers.get("authorization")
         captured["auto_bucket"] = request.headers.get("x-amz-auto-make-bucket")
         captured["collection"] = request.headers.get("x-archive-meta-collection")
+        captured["creator"] = request.headers.get("x-archive-meta-creator")
+        captured["date"] = request.headers.get("x-archive-meta-date")
         captured["title"] = request.headers.get("x-archive-meta-title")
+        captured["description"] = request.headers.get("x-archive-meta-description")
+        captured["mediatype"] = request.headers.get("x-archive-meta-mediatype")
         captured["body"] = request.read()
         return httpx.Response(200, text="ok")
 
@@ -46,21 +52,32 @@ def test_uploader_puts_file_with_ia_headers_and_optional_delete(tmp_path: Path) 
     uploader = InternetArchiveUploader(
         access_key="acc123",
         secret_key="sec456",
-        identifier_prefix="kick",
-        collection="opensource_movies",
         delete_after_upload=True,
         http_client_factory=lambda: httpx.Client(transport=transport),
     )
 
-    url = uploader.upload_file(sample, title="Reza Live Test")
+    dt = datetime(2026, 12, 26, 18, 30, 27, tzinfo=timezone.utc)
+    url = uploader.upload_file(
+        sample,
+        channel_slug="rezaauditore",
+        source_url="https://kick.com/rezaauditore",
+        recorded_at=dt,
+    )
 
-    assert url == "https://archive.org/details/kick-reza_live_20261227_010101"
+    assert url == "https://archive.org/details/kick-stream-rezaauditore-20261226-183027"
     assert captured["method"] == "PUT"
-    assert captured["url"] == "https://s3.us.archive.org/kick-reza_live_20261227_010101/reza_live_20261227_010101.mp4"
+    assert captured["url"] == (
+        "https://s3.us.archive.org/kick-stream-rezaauditore-20261226-183027/"
+        "kick_rezaauditore_live_20261226_140421.mp4"
+    )
     assert captured["auth"] == "LOW acc123:sec456"
     assert captured["auto_bucket"] == "1"
-    assert captured["collection"] == "opensource_movies"
-    assert captured["title"] == "Reza Live Test"
+    assert captured["mediatype"] == "movies"
+    assert captured["creator"] == "Kick Recorder"
+    assert captured["collection"] == "opensource"
+    assert captured["date"] == "2026-12-26"
+    assert captured["title"] == "Arsip Rekaman Kick Stream rezaauditore - 26 December 2026"
+    assert captured["description"] == "Pengunggahan otomatis hasil rekaman dari https://kick.com/rezaauditore."
     assert captured["body"] == b"fake-mp4-data"
     assert not sample.exists()
 
@@ -83,10 +100,18 @@ class _FakeUploader:
     enabled = True
 
     def __init__(self) -> None:
-        self.calls: list[tuple[list[Path], str]] = []
+        self.calls: list[dict] = []
 
-    def enqueue_async(self, paths: list[Path], title: str = ""):
-        self.calls.append((list(paths), title))
+    def enqueue_async(self, paths: list[Path], title: str = "", channel_slug: str = "", source_url: str = "", recorded_at=None):
+        self.calls.append(
+            {
+                "paths": list(paths),
+                "title": title,
+                "channel_slug": channel_slug,
+                "source_url": source_url,
+                "recorded_at": recorded_at,
+            }
+        )
         return None
 
 
@@ -113,8 +138,11 @@ def test_coordinator_triggers_ia_auto_upload_on_complete(tmp_path: Path) -> None
     )
 
     assert len(uploader.calls) == 1
-    uploaded_paths, uploaded_title = uploader.calls[0]
-    assert len(uploaded_paths) == 1
-    assert uploaded_paths[0].suffix == ".mp4"
-    assert uploaded_paths[0].exists()
-    assert uploaded_title == "Test VOD"
+    call = uploader.calls[0]
+    assert len(call["paths"]) == 1
+    assert call["paths"][0].suffix == ".mp4"
+    assert call["paths"][0].exists()
+    assert call["title"] == "Test VOD"
+    assert call["channel_slug"] == "rezaauditore"
+    assert call["source_url"] == "https://kick.com/rezaauditore/videos/1"
+    assert call["recorded_at"] is not None

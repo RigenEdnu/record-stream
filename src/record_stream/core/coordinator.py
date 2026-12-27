@@ -404,13 +404,25 @@ class WorkerCoordinator:
                     final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
                     self._finish_job(job.job_id, final_state, output_ref, error_msg)
                     if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
-                        self.ia_uploader.enqueue_async(output_paths, title=job.title)
+                        self.ia_uploader.enqueue_async(
+                            output_paths,
+                            title=job.title,
+                            channel_slug=job.channel_slug,
+                            source_url=job.source_url,
+                            recorded_at=job.started_at,
+                        )
                     return
 
             final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
             self._finish_job(job.job_id, final_state, str(final_path), error_msg)
             if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
-                self.ia_uploader.enqueue_async(output_paths, title=job.title)
+                self.ia_uploader.enqueue_async(
+                    output_paths,
+                    title=job.title,
+                    channel_slug=job.channel_slug,
+                    source_url=job.source_url,
+                    recorded_at=job.started_at,
+                )
         except Exception as exc:
             logger.exception("Error pada job perekaman %s: %s", job.job_id, exc)
             self._finish_job(job.job_id, JobState.FAILED, None, str(exc)[:500])
