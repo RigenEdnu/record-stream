@@ -71,7 +71,7 @@ def test_preemption_stops_lower_priority_deletes_cancelled_file_and_starts_highe
         def request_stop(self):
             return None
 
-        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None):
+        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None, on_segment=None):
             self.calls.append((stream_url, quality, output_ts, mode))
             output_ts.parent.mkdir(parents=True, exist_ok=True)
             output_ts.write_bytes(b"data" * 50)
@@ -122,7 +122,7 @@ def test_manual_live_job_is_protected_from_auto_preemption(tmp_env_dirs, fake_di
         def request_stop(self):
             return None
 
-        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None):
+        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None, on_segment=None):
             output_ts.write_bytes(b"data")
             while not stop_event.is_set():
                 time.sleep(0.02)
@@ -154,3 +154,47 @@ def test_manual_live_job_is_protected_from_auto_preemption(tmp_env_dirs, fake_di
     coord.wait_idle(timeout=3.0)
     assert coord.last_job is not None
     assert coord.last_job.state in (JobState.STOPPED, JobState.COMPLETED)
+
+
+def test_vod_job_tracks_segment_progress_pct(tmp_env_dirs, fake_disk_ok):
+    mid_progress: list[tuple[int, float | None]] = []
+    done_progress = threading.Event()
+
+    class ProgressRunner:
+        def request_stop(self):
+            return None
+
+        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None, on_segment=None):
+            output_ts.write_bytes(b"vod")
+            if on_segment:
+                on_segment(2)
+                done_progress.wait(timeout=1.0)
+                on_segment(4)
+            return True, [output_ts], None
+
+        def remux_to_mp4(self, ts_path, mp4_path):
+            mp4_path.write_bytes(b"vod")
+
+    coord, _ = _make_coordinator(tmp_env_dirs, ProgressRunner(), disk_probe=fake_disk_ok)
+    coord.start_vod_job(
+        channel_slug="rezaauditore",
+        source_url="https://kick.com/rezaauditore/videos/1",
+        stream_url="https://stream.example.com/vod.m3u8",
+        quality="480p",
+        output_format="mp4",
+        total_segments=4,
+    )
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        active = coord.active_job
+        if active and active.completed_segments == 2:
+            mid_progress.append((active.completed_segments, active.progress_pct))
+            break
+        time.sleep(0.01)
+    done_progress.set()
+    coord.wait_idle(timeout=3.0)
+
+    assert mid_progress == [(2, 50.0)]
+    assert coord.last_job is not None
+    assert coord.last_job.completed_segments == 4
+    assert coord.last_job.progress_pct == 100.0

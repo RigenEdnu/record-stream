@@ -158,6 +158,11 @@ class VodQueueRunner:
                 self._update_item(item.queue_id, status=QueueItemStatus.DOWNLOADING, error_message=None)
                 try:
                     stream_url = self.kick_client.resolve_vod_stream_url(item.vod_url)
+                    total_segments = (
+                        self.kick_client.get_vod_total_segments(stream_url, item.quality)
+                        if hasattr(self.kick_client, "get_vod_total_segments")
+                        else None
+                    )
                     finished = self.coordinator.start_vod_job(
                         channel_slug=item.channel_slug,
                         source_url=item.vod_url,
@@ -166,6 +171,7 @@ class VodQueueRunner:
                         output_format=item.output_format,
                         title=item.title,
                         wait=True,
+                        total_segments=total_segments,
                     )
                     if finished.state == JobState.COMPLETED and finished.output_path:
                         self._update_item(

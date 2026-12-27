@@ -36,6 +36,9 @@ class FakeKickClient:
     def list_resolutions(self, url: str) -> list[str]:
         return ["best", "1080p60", "720p60", "480p", "worst"]
 
+    def get_vod_total_segments(self, stream_url: str, quality: str = "best") -> Optional[int]:
+        return None
+
 
 @dataclass
 class FakeProcessRunner:
@@ -57,6 +60,7 @@ class FakeProcessRunner:
         mode: str = "live",
         on_pid=None,
         on_quality=None,
+        on_segment=None,
     ):
         self.calls.append((stream_url, quality, output_ts, mode))
         if on_pid:

@@ -6,7 +6,11 @@ from urllib.parse import urljoin
 
 import httpx
 
-from record_stream.adapters.m3u8_parser import parse_master_m3u8_variants
+from record_stream.adapters.m3u8_parser import (
+    count_m3u8_segments,
+    parse_master_m3u8_variant_url,
+    parse_master_m3u8_variants,
+)
 from record_stream.core.models import VodItem
 from record_stream.core.validators import (
     is_valid_m3u8_url,
@@ -199,3 +203,23 @@ class KickClient:
             resp = self._get_public_url(client, target)
             resp.raise_for_status()
             return parse_master_m3u8_variants(resp.text)
+
+    def get_vod_total_segments(self, stream_url: str, quality: str = "best") -> Optional[int]:
+        """Fetch HLS playlist and return total segment count for a VOD, or None if unavailable."""
+        try:
+            target = validate_public_http_url(stream_url.strip())
+            with self._client(follow_redirects=False) as client:
+                resp = self._get_public_url(client, target)
+                resp.raise_for_status()
+                text = resp.text
+                if "#EXT-X-STREAM-INF" in text:
+                    variant_uri = parse_master_m3u8_variant_url(text, quality)
+                    if not variant_uri:
+                        return None
+                    media_url = validate_public_http_url(urljoin(str(resp.url), variant_uri))
+                    media_resp = self._get_public_url(client, media_url)
+                    media_resp.raise_for_status()
+                    text = media_resp.text
+                return count_m3u8_segments(text)
+        except Exception:
+            return None

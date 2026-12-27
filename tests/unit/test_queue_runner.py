@@ -75,7 +75,7 @@ def test_queue_submit_rejected_when_live_recording_active(tmp_env_dirs, fake_kic
         def request_stop(self):
             return None
 
-        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None):
+        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None, on_segment=None):
             output_ts.write_bytes(b"live")
             while not stop_event.is_set():
                 time.sleep(0.02)

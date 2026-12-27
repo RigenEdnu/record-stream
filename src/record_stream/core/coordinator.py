@@ -182,6 +182,7 @@ class WorkerCoordinator:
         title: str = "",
         wait: bool = False,
         manage_pause: bool = False,
+        total_segments: Optional[int] = None,
     ) -> RecordingJob:
         self.check_disk_space()
         with self._lock:
@@ -201,6 +202,7 @@ class WorkerCoordinator:
                 title=title or "Kick VOD",
                 quality=quality,
                 output_format=output_format,
+                total_segments=total_segments,
             )
             thread = self._worker_thread
         if wait and thread is not None:
@@ -278,12 +280,14 @@ class WorkerCoordinator:
         title: str,
         quality: str,
         output_format: OutputFormat,
+        total_segments: Optional[int] = None,
     ) -> RecordingJob:
         self.settings.save_folder.mkdir(parents=True, exist_ok=True)
         stem = self._make_filename_stem(channel_slug, mode)
         temp_ts = self.settings.save_folder / f"{stem}.ts"
         final_path = self.settings.save_folder / f"{stem}.{output_format}"
 
+        normalized_total = int(total_segments) if total_segments and total_segments > 0 else None
         job = RecordingJob(
             job_id=uuid.uuid4().hex[:10],
             mode=mode,
@@ -298,6 +302,9 @@ class WorkerCoordinator:
             state=JobState.RECORDING,
             temp_ts_path=str(temp_ts),
             output_path=str(final_path),
+            progress_pct=0.0 if mode == "vod" and normalized_total else None,
+            completed_segments=0,
+            total_segments=normalized_total,
             started_at=utc_now(),
         )
         self._stop_event = threading.Event()
@@ -336,6 +343,15 @@ class WorkerCoordinator:
                 if self._active_job and self._active_job.job_id == job.job_id:
                     self._active_job.actual_quality = actual
 
+        def on_segment(completed: int) -> None:
+            with self._lock:
+                if self._active_job and self._active_job.job_id == job.job_id:
+                    self._active_job.completed_segments = max(0, int(completed))
+                    total = self._active_job.total_segments
+                    if total and total > 0:
+                        pct = (self._active_job.completed_segments / total) * 100.0
+                        self._active_job.progress_pct = round(min(100.0, max(0.0, pct)), 1)
+
         created_paths: list[Path] = []
         error_msg: Optional[str] = None
         success = False
@@ -348,6 +364,7 @@ class WorkerCoordinator:
                 mode=job.mode,
                 on_pid=on_pid,
                 on_quality=on_quality,
+                on_segment=on_segment,
             )
             with self._lock:
                 cancelled = self._cancel_for_preempt
@@ -374,6 +391,8 @@ class WorkerCoordinator:
                 with self._lock:
                     if self._active_job and self._active_job.job_id == job.job_id:
                         self._active_job.state = JobState.REMUXING
+                        if self._active_job.mode == "vod" and self._active_job.total_segments:
+                            self._active_job.progress_pct = 100.0
                         self._save_snapshot(self._active_job)
                 if len(created_paths) == 1:
                     self.process_runner.remux_to_mp4(created_paths[0], final_path)

@@ -157,6 +157,9 @@ def get_status(request: Request) -> dict:
             "file_size_mb": round(file_bytes / (1024**2), 2),
             "bitrate_kbps": bitrate_kbps,
             "output_filename": out_name,
+            "progress_pct": job.progress_pct,
+            "completed_segments": job.completed_segments,
+            "total_segments": job.total_segments,
         }
 
     return {
@@ -272,6 +275,11 @@ def start_record(body: RecordStartRequest, request: Request) -> dict:
         else:
             slug = "direct" if target.lower().endswith(".m3u8") else target.split("/")[3].lower()
             stream_url = kick.resolve_vod_stream_url(target)
+            total_segments = (
+                kick.get_vod_total_segments(stream_url, body.quality)
+                if hasattr(kick, "get_vod_total_segments")
+                else None
+            )
             job = coord.start_vod_job(
                 channel_slug=slug,
                 source_url=target,
@@ -281,6 +289,7 @@ def start_record(body: RecordStartRequest, request: Request) -> dict:
                 title="Kick VOD",
                 wait=False,
                 manage_pause=True,
+                total_segments=total_segments,
             )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))

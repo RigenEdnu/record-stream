@@ -83,7 +83,7 @@ def test_monitor_preempts_gimankladesh_when_rezaauditore_goes_live(tmp_env_dirs,
         def request_stop(self):
             return None
 
-        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None):
+        def record_stream(self, stream_url, quality, output_ts, stop_event, mode="live", on_pid=None, on_quality=None, on_segment=None):
             self.order.append(stream_url)
             output_ts.write_bytes(b"ts")
             if "gimank" in stream_url:

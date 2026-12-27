@@ -66,6 +66,9 @@ class RecordingJob(BaseModel):
     temp_ts_path: Optional[str] = None
     output_path: Optional[str] = None
     pid: Optional[int] = Field(default=None, gt=0)
+    progress_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    completed_segments: int = Field(default=0, ge=0)
+    total_segments: Optional[int] = Field(default=None, ge=1)
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
     error_message: Optional[str] = Field(default=None, max_length=500)

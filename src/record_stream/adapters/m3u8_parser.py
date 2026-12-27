@@ -31,3 +31,57 @@ def parse_master_m3u8_variants(content: str) -> list[str]:
 
     ordered = [k for k, _ in sorted(labels.items(), key=lambda kv: kv[1], reverse=True)]
     return ["best", *ordered, "worst"]
+
+
+def parse_master_m3u8_variant_url(content: str, quality: str = "best") -> Optional[str]:
+    """Return the variant playlist URI matching the requested quality label."""
+    if not content or "#EXT-X-STREAM-INF" not in content:
+        return None
+
+    variants: list[tuple[str, int, str]] = []
+    lines = [line.strip() for line in content.splitlines()]
+    for idx, line in enumerate(lines):
+        if not line.startswith("#EXT-X-STREAM-INF"):
+            continue
+        uri = ""
+        for next_line in lines[idx + 1 :]:
+            if not next_line:
+                continue
+            if not next_line.startswith("#"):
+                uri = next_line
+                break
+        if not uri:
+            continue
+        res_match = re.search(r"RESOLUTION=\d+x(\d+)", line)
+        fps_match = re.search(r"FRAME-RATE=([\d.]+)", line)
+        bw_match = re.search(r"BANDWIDTH=(\d+)", line)
+        if res_match:
+            height = int(res_match.group(1))
+            fps = float(fps_match.group(1)) if fps_match else None
+            label = f"{height}p{int(round(fps))}" if fps and fps >= 50 else f"{height}p"
+            score = height * 100 + (int(round(fps)) if fps else 30)
+        else:
+            label = ""
+            score = int(bw_match.group(1)) if bw_match else 0
+        variants.append((label, score, uri))
+
+    if not variants:
+        return None
+
+    q = (quality or "best").strip().lower()
+    if q == "best":
+        return max(variants, key=lambda v: v[1])[2]
+    if q == "worst":
+        return min(variants, key=lambda v: v[1])[2]
+    for label, _, uri in variants:
+        if label.lower() == q:
+            return uri
+    return max(variants, key=lambda v: v[1])[2]
+
+
+def count_m3u8_segments(content: str) -> Optional[int]:
+    """Count total media segments in a VOD HLS media playlist."""
+    if not content or "#EXTINF:" not in content or "#EXT-X-ENDLIST" not in content:
+        return None
+    count = sum(1 for line in content.splitlines() if line.startswith("#EXTINF:"))
+    return count if count > 0 else None

@@ -127,17 +127,28 @@
           face.appendChild(sp);
         }
 
-        if (unit) {
-          const uEl = document.createElement('span');
-          uEl.className = 'lsdt-unit';
-          uEl.setAttribute('aria-hidden', 'true');
-          const wide = /^[%°]/.test(unit);
+        const hasRightMeta = tile.id === 'tile-worker' || tile.id === 'tile-queue';
+        let uEl = null;
+        function setUnit(nextUnit) {
+          const text = String(nextUnit || '');
+          if (!text) {
+            if (uEl) uEl.hidden = true;
+            return;
+          }
+          if (!uEl) {
+            uEl = document.createElement('span');
+            uEl.className = 'lsdt-unit';
+            uEl.setAttribute('aria-hidden', 'true');
+            face.appendChild(uEl);
+          }
+          uEl.hidden = false;
+          const wide = /^[%°]/.test(text);
           if (wide) uEl.setAttribute('data-wide', '');
-          const hasRightMeta = tile.id === 'tile-worker' || tile.id === 'tile-queue';
+          else uEl.removeAttribute('data-wide');
           uEl.style.top = u(hasRightMeta ? 112.5 : (wide ? 115.6 : 118.4));
-          uEl.textContent = unit;
-          face.appendChild(uEl);
+          uEl.textContent = text;
         }
+        setUnit(unit);
 
         const refs = { ticks: [], marker: null, path: null, dots: [], blocks: [], lines: [] };
         let lab0 = null, lab1 = null;
@@ -242,12 +253,38 @@
         }
 
         const R = DOT_R / PITCH;
-        const N = cols * 7;
-        const cur = new Float32Array(N);
-        const from = new Float32Array(N);
-        const to = new Float32Array(N);
-        const t0 = new Float32Array(N);
+        let N = cols * 7;
+        let cur = new Float32Array(N);
+        let from = new Float32Array(N);
+        let to = new Float32Array(N);
+        let t0 = new Float32Array(N);
         let shown = '', markerX = 0, rafId = null;
+
+        function ensureCols(nextText) {
+          const needed = Math.max(layoutText(nextText).cols, nextText.length < 2 ? 11 : 0);
+          if (needed <= cols) return;
+          cols = needed;
+          const nextScale = Math.min(1, VAL_MAX_W / (cols * PITCH));
+          svg.setAttribute('viewBox', '0 0 ' + cols + ' 7');
+          svg.style.cssText = 'position:absolute;left:' + u(VAL_X - (PITCH * nextScale) / 2) + ';top:' + u(VAL_Y - (PITCH * nextScale) / 2) + ';width:' + u(cols * PITCH * nextScale) + ';height:' + u(7 * PITCH * nextScale) + ';overflow:visible;display:block;color:var(--dt-ink)';
+          svg.innerHTML = '';
+          dotEls.length = 0;
+          for (let i = 0; i < cols * 7; i++) {
+            const c = document.createElementNS(SVG_NS, 'circle');
+            c.setAttribute('cx', String((i % cols) + 0.5));
+            c.setAttribute('cy', String(Math.floor(i / cols) + 0.5));
+            c.setAttribute('r', '0');
+            c.setAttribute('fill', 'currentColor');
+            svg.appendChild(c);
+            dotEls.push(c);
+          }
+          N = cols * 7;
+          cur = new Float32Array(N);
+          from = new Float32Array(N);
+          to = new Float32Array(N);
+          t0 = new Float32Array(N);
+          shown = '';
+        }
 
         function retarget(s, now, instant) {
           shown = s;
@@ -380,7 +417,11 @@
 
         tileControllers.set(tile, {
           update(opts) {
-            if (opts.value !== undefined) parsed = parseVal(opts.value);
+            if (opts.value !== undefined) {
+              parsed = parseVal(opts.value);
+              ensureCols(parsed.text);
+            }
+            if (opts.unit !== undefined) setUnit(opts.unit);
             if (opts.jitter !== undefined) jitter = opts.jitter;
             if (opts.visualValue !== undefined) {
               visVal = clamp01(opts.visualValue);
@@ -661,12 +702,24 @@ function syncStatusUI(data) {
     $('worker-duration-label').textContent = fmtDuration(job.duration_seconds);
     wDot.className = 'lsdt-live-dot rec-dot';
     stopBtn.hidden = false;
-    updateTile('tile-worker', {
-      value: job.mode === 'vod' ? 'VOD' : 'REC',
-      unit: job.output_format || 'mp4',
-      visualValue: 0.72,
-      labels: [sizeLabel, rateLabel],
-    });
+    if (job.mode === 'vod') {
+      const hasPct = typeof job.progress_pct === 'number' && Number.isFinite(job.progress_pct);
+      const pct = hasPct ? Math.max(0, Math.min(100, Math.round(job.progress_pct))) : null;
+      updateTile('tile-worker', {
+        value: pct !== null ? String(pct) : '--',
+        unit: '%',
+        visualValue: pct !== null ? pct / 100 : 0,
+        labels: [sizeLabel, rateLabel],
+      });
+    } else {
+      const elapsed = fmtDuration(job.duration_seconds).slice(3);
+      updateTile('tile-worker', {
+        value: elapsed,
+        unit: job.output_format || 'mp4',
+        visualValue: 0,
+        labels: [sizeLabel, rateLabel],
+      });
+    }
   } else {
     $('worker-channel-name').textContent = 'Idle';
     $('worker-quality-pill').textContent = '-';
@@ -674,7 +727,7 @@ function syncStatusUI(data) {
     wDot.className = 'lsdt-live-dot is-idle';
     stopBtn.hidden = true;
     updateTile('tile-worker', {
-      value: 'IDLE',
+      value: '0',
       unit: '',
       visualValue: 0,
       labels: ['0 MB', '-'],

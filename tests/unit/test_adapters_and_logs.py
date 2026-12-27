@@ -3,7 +3,11 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from record_stream.adapters.m3u8_parser import parse_master_m3u8_variants
+from record_stream.adapters.m3u8_parser import (
+    count_m3u8_segments,
+    parse_master_m3u8_variant_url,
+    parse_master_m3u8_variants,
+)
 from record_stream.adapters.process_runner import ProcessRunner
 from record_stream.core.logging_setup import is_spam_line, read_filtered_logs
 
@@ -83,3 +87,63 @@ def test_process_runner_remux_error_raises(tmp_path: Path, monkeypatch) -> None:
         raise AssertionError("Expected RuntimeError")
     except RuntimeError as exc:
         assert "bad ts" in str(exc)
+
+
+def test_parse_variant_url_and_count_vod_segments() -> None:
+    master = """#EXTM3U
+#EXT-X-STREAM-INF:BANDWIDTH=3000000,RESOLUTION=1280x720,FRAME-RATE=60.0
+720p60/playlist.m3u8
+#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=852x480,FRAME-RATE=30.0
+480p/playlist.m3u8
+"""
+    assert parse_master_m3u8_variant_url(master, "best") == "720p60/playlist.m3u8"
+    assert parse_master_m3u8_variant_url(master, "480p") == "480p/playlist.m3u8"
+    assert parse_master_m3u8_variant_url(master, "worst") == "480p/playlist.m3u8"
+    assert parse_master_m3u8_variant_url(master, "360p") == "720p60/playlist.m3u8"
+
+    vod_playlist = """#EXTM3U
+#EXTINF:6.0,
+seg0.ts
+#EXTINF:6.0,
+seg1.ts
+#EXTINF:3.5,
+seg2.ts
+#EXT-X-ENDLIST
+"""
+    live_playlist = """#EXTM3U
+#EXTINF:6.0,
+seg0.ts
+"""
+    assert count_m3u8_segments(vod_playlist) == 3
+    assert count_m3u8_segments(live_playlist) is None
+
+
+def test_process_runner_vod_cmd_and_segment_progress(tmp_path: Path) -> None:
+    import io
+    from types import SimpleNamespace
+
+    runner = ProcessRunner(streamlink_bin="streamlink-custom")
+    ts_path = tmp_path / "vod.ts"
+    cmd = runner._build_streamlink_cmd("https://example.com/vod.m3u8", "480p", ts_path, mode="vod")
+    assert "--loglevel" in cmd and "debug" in cmd
+
+    seen_counts: list[int] = []
+    seen_quality: list[str] = []
+    fake_stdout = io.StringIO(
+        "\n".join(
+            [
+                "[cli][info] Opening stream: 480p (hls)",
+                "[stream.hls][debug] Segment 0 complete",
+                "[stream.hls][debug] Segment 0 complete",
+                "[stream.hls][debug] Segment 1 complete",
+            ]
+        )
+        + "\n"
+    )
+    runner._drain_output(
+        SimpleNamespace(stdout=fake_stdout),
+        on_quality=seen_quality.append,
+        on_segment=seen_counts.append,
+    )
+    assert seen_quality == ["480p"]
+    assert seen_counts == [1, 2]

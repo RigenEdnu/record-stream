@@ -83,7 +83,7 @@ def test_uploader_puts_file_with_matching_ia_metadata_and_optional_delete(tmp_pa
 
 
 class _FakeRunner:
-    def record_stream(self, stream_url, quality, output_ts, stop_event, mode, on_pid, on_quality):
+    def record_stream(self, stream_url, quality, output_ts, stop_event, mode, on_pid, on_quality, on_segment=None):
         output_ts.write_bytes(b"ts-data")
         on_pid(12345)
         on_quality(quality)

@@ -15,6 +15,8 @@ from record_stream.core.logging_setup import is_spam_line
 logger = logging.getLogger("record_stream.process")
 
 QUALITY_RE = re.compile(r"Opening stream:\s+([^\s]+)\s+\(")
+SEGMENT_COMPLETE_RE = re.compile(r"Segment\s+(\d+)\s+complete")
+DEBUG_LINE_RE = re.compile(r"\[debug\]", re.IGNORECASE)
 
 
 def stop_process_group(proc: subprocess.Popen[str], timeout_seconds: float = 5.0) -> None:
@@ -62,15 +64,26 @@ class ProcessRunner:
         if proc is not None:
             stop_process_group(proc)
 
-    def _build_streamlink_cmd(self, stream_url: str, quality: str, output_ts: Path) -> list[str]:
-        return [
+    def _build_streamlink_cmd(
+        self,
+        stream_url: str,
+        quality: str,
+        output_ts: Path,
+        mode: str = "live",
+    ) -> list[str]:
+        cmd = [
             self.streamlink_bin,
             "--force",
+        ]
+        if mode == "vod":
+            cmd.extend(["--loglevel", "debug"])
+        cmd.extend([
             "--output",
             str(output_ts),
             stream_url,
             quality or "best",
-        ]
+        ])
+        return cmd
 
     def record_stream(
         self,
@@ -81,6 +94,7 @@ class ProcessRunner:
         mode: str = "live",
         on_pid: Optional[Callable[[int], None]] = None,
         on_quality: Optional[Callable[[str], None]] = None,
+        on_segment: Optional[Callable[[int], None]] = None,
     ) -> tuple[bool, list[Path], Optional[str]]:
         """Record stream to .ts (with bounded reconnect segments for live drops).
 
@@ -102,7 +116,7 @@ class ProcessRunner:
                 if attempt == 0
                 else output_ts.with_name(f"{output_ts.stem}_part{attempt + 1}{output_ts.suffix}")
             )
-            cmd = self._build_streamlink_cmd(stream_url, quality, seg_path)
+            cmd = self._build_streamlink_cmd(stream_url, quality, seg_path, mode=mode)
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,
@@ -118,7 +132,7 @@ class ProcessRunner:
 
             reader = threading.Thread(
                 target=self._drain_output,
-                args=(proc, on_quality),
+                args=(proc, on_quality, on_segment),
                 daemon=True,
             )
             reader.start()
@@ -152,9 +166,11 @@ class ProcessRunner:
         self,
         proc: subprocess.Popen[str],
         on_quality: Optional[Callable[[str], None]] = None,
+        on_segment: Optional[Callable[[int], None]] = None,
     ) -> None:
         if proc.stdout is None:
             return
+        completed_segments: set[int] = set()
         for raw in proc.stdout:
             line = raw.rstrip("\r\n")
             if not line:
@@ -162,7 +178,13 @@ class ProcessRunner:
             match = QUALITY_RE.search(line)
             if match and on_quality:
                 on_quality(match.group(1))
-            if not is_spam_line(line):
+            seg_match = SEGMENT_COMPLETE_RE.search(line)
+            if seg_match and on_segment:
+                seg_num = int(seg_match.group(1))
+                if seg_num not in completed_segments:
+                    completed_segments.add(seg_num)
+                    on_segment(len(completed_segments))
+            if not DEBUG_LINE_RE.search(line) and not is_spam_line(line):
                 logger.info("streamlink: %s", line)
 
     def remux_to_mp4(self, ts_path: Path, mp4_path: Path) -> None:
