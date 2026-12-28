@@ -255,6 +255,20 @@ class KickClient:
                     "is_average": bool(v["is_average"]),
                     "estimated_mb": est_mb,
                 })
+            by_quality = {str(e["quality"]).lower(): e for e in estimates}
+            insert_after: list[tuple[str, str]] = [("1080p", "1080p60"), ("720p", "720p60")]
+            for alias, source in insert_after:
+                if alias not in by_quality and source in by_quality:
+                    src = by_quality[source]
+                    alias_entry = {
+                        "quality": alias,
+                        "bandwidth_kbps": src["bandwidth_kbps"],
+                        "is_average": src["is_average"],
+                        "estimated_mb": src["estimated_mb"],
+                        "fallback_quality": src["quality"],
+                    }
+                    src_idx = estimates.index(src)
+                    estimates.insert(src_idx + 1, alias_entry)
             return {
                 "duration_seconds": round(duration_s, 1) if duration_s else None,
                 "total_segments": total_segments,

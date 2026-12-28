@@ -1377,13 +1377,14 @@ function renderVodEstimates() {
       const perPartStr = e.estimated_mb && parts > 1 ? ' · ~' + fmtSizeFromMb(e.estimated_mb / parts) + '/part' : '';
       const active = e.quality.toLowerCase() === selectedQ;
       const bwTag = e.is_average ? 'avg' : 'peak';
+      const fallbackTag = e.fallback_quality ? ' · via ' + e.fallback_quality : '';
       return `<div class="rounded-cb-inner px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
         active
           ? 'bg-cb-ocean/10 border-cb-ocean/40 text-cb-ink dark:text-white'
           : 'bg-cb-well/70 dark:bg-white/5 border-black/5 dark:border-white/10 text-cb-ink dark:text-slate-200'
       }">
         <span class="font-mono font-semibold">${esc(e.quality)}</span>
-        <span class="font-mono text-[11px] tabular-nums text-right">${esc(totalStr + perPartStr)} <span class="opacity-60">(${bwTag})</span></span>
+        <span class="font-mono text-[11px] tabular-nums text-right">${esc(totalStr + perPartStr)} <span class="opacity-60">(${esc(bwTag + fallbackTag)})</span></span>
       </div>`;
     })
     .join('');
