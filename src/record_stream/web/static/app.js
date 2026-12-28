@@ -1295,6 +1295,9 @@ async function refreshLogs() {
       return;
     }
     consoleEl.innerHTML = lines.map((l) => `<div class="whitespace-pre-wrap break-words">${esc(l)}</div>`).join('');
+    requestAnimationFrame(() => {
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    });
   } catch (err) {
     consoleEl.innerHTML = `<div class="text-rose-300">${esc(err.message)}</div>`;
   }
