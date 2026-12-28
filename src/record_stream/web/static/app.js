@@ -1283,7 +1283,7 @@ $('record-mode-seg')?.addEventListener('change', (e) => {
 });
 
 $('record-format-seg')?.addEventListener('change', (e) => {
-  appState.manualFormat = e.detail?.value === 'mkv' ? 'mkv' : 'mp4';
+  appState.manualFormat = e.detail?.value === 'ts' ? 'ts' : 'mp4';
 });
 
 $('manual-record-form')?.addEventListener('submit', async (e) => {
