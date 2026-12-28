@@ -41,6 +41,17 @@ def stop_process_group(proc: subprocess.Popen[str], timeout_seconds: float = 5.0
         pass
 
 
+QUALITY_FALLBACKS = {
+    "1080p": "1080p,1080p60,best",
+    "720p": "720p,720p60,480p,best",
+    "1080p60": "1080p60,1080p,best",
+    "720p60": "720p60,720p,480p,best",
+    "480p": "480p,720p60,360p,best",
+    "360p": "360p,480p,160p,best",
+    "160p": "160p,worst",
+}
+
+
 class ProcessRunner:
     """Runs streamlink into .ts and losslessly remuxes to .mp4 via ffmpeg."""
 
@@ -77,11 +88,12 @@ class ProcessRunner:
         ]
         if mode == "vod":
             cmd.extend(["--loglevel", "debug"])
+        q = (quality or "best").strip()
         cmd.extend([
             "--output",
             str(output_ts),
             stream_url,
-            quality or "best",
+            QUALITY_FALLBACKS.get(q.lower(), q),
         ])
         return cmd
 

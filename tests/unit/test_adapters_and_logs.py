@@ -63,8 +63,11 @@ def test_process_runner_build_cmd_and_remux(tmp_path: Path, monkeypatch) -> None
         "--output",
         str(ts_path),
         "https://kick.com/rezaauditore",
-        "480p",
+        "480p,720p60,360p,best",
     ]
+
+    cmd_720p = runner._build_streamlink_cmd("https://kick.com/rezaauditore", "720p", ts_path)
+    assert cmd_720p[-1] == "720p,720p60,480p,best"
 
     mock_run = MagicMock(return_value=MagicMock(returncode=0, stderr=""))
     monkeypatch.setattr("record_stream.adapters.process_runner.subprocess.run", mock_run)
