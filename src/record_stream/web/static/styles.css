@@ -476,16 +476,14 @@
       font-size: calc(0.052 * 100cqw);
     }
     #tile-worker .lsdt-lab {
-      top: calc(0.818 * 100cqw);
+      top: calc(0.858 * 100cqw);
+      font-variant-numeric: tabular-nums;
     }
     #tile-worker.has-stop-btn {
       aspect-ratio: 206 / 240;
     }
     #tile-worker.has-stop-btn .lsdt-face {
       bottom: calc(0.175 * 100cqw);
-    }
-    #tile-worker .lsdt-lab {
-      font-variant-numeric: tabular-nums;
     }
     .lsdt-worker-pill {
       padding: calc(0.016 * 100cqw) calc(0.036 * 100cqw);
