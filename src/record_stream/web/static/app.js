@@ -794,8 +794,17 @@ function syncStatusUI(data) {
   // Tile 4: Monitor
   const interval = Number(mon.check_interval_seconds || 0);
   const monStateText = mon.paused_for_vod ? 'DIJEDA' : mon.enabled ? 'AKTIF' : 'NONAKTIF';
+  const prevScanMs = appState.monitorLastScanMs;
+  const serverScanMs = mon.last_scan_at ? Date.parse(mon.last_scan_at) || 0 : 0;
   appState.monitorIntervalSec = interval;
-  appState.monitorLastScanMs = mon.last_scan_at ? Date.parse(mon.last_scan_at) || 0 : 0;
+  if (serverScanMs > 0) {
+    appState.monitorLastScanMs = serverScanMs;
+  } else if (mon.enabled && !mon.paused_for_vod && !prevScanMs) {
+    // Fallback if backend has not emitted last_scan_at yet.
+    appState.monitorLastScanMs = Date.now();
+  } else if (!mon.enabled || mon.paused_for_vod) {
+    appState.monitorLastScanMs = 0;
+  }
   $('monitor-status-sub').innerHTML =
     '<span id="monitor-status-badge" class="font-mono uppercase">' +
     esc(monStateText) +
@@ -816,16 +825,26 @@ function updateMonitorCountdownUI() {
   const interval = appState.monitorIntervalSec || 0;
   const monStateText = mon.paused_for_vod ? 'DIJEDA' : mon.enabled ? 'AKTIF' : 'NONAKTIF';
   let rightLabel = interval > 0 ? interval + ' dtk' : '- dtk';
-  if (mon.enabled && !mon.paused_for_vod && interval > 0 && appState.monitorLastScanMs > 0) {
-    const elapsed = Math.floor((Date.now() - appState.monitorLastScanMs) / 1000);
-    const remaining = Math.max(0, interval - (elapsed % interval));
+  if (mon.enabled && !mon.paused_for_vod && interval > 0) {
+    const baseMs = appState.monitorLastScanMs > 0 ? appState.monitorLastScanMs : Date.now();
+    const elapsed = Math.max(0, Math.floor((Date.now() - baseMs) / 1000));
+    const remaining = interval - (elapsed % interval);
     rightLabel = remaining + ' dtk';
   }
-  updateTile('tile-monitor', {
-    value: appState.channels.length,
-    unit: 'ch',
-    labels: [monStateText, rightLabel],
-  });
+  const tile = $('tile-monitor');
+  const labs = tile?.querySelectorAll('.lsdt-lab');
+  if (labs && labs.length >= 2) {
+    labs[0].textContent = monStateText;
+    labs[1].textContent = rightLabel;
+  }
+  if (appState.lastMonitorTileCount !== appState.channels.length) {
+    appState.lastMonitorTileCount = appState.channels.length;
+    updateTile('tile-monitor', {
+      value: appState.channels.length,
+      unit: 'ch',
+      labels: [monStateText, rightLabel],
+    });
+  }
 }
 
 function ensureMonitorCountdownTimer() {
