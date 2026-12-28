@@ -1279,7 +1279,7 @@ $('record-mode-seg')?.addEventListener('change', (e) => {
   appState.manualMode = e.detail?.value === 'vod' ? 'vod' : 'live';
   $('manual-submit-label').textContent = appState.manualMode === 'vod' ? 'Unduh VOD' : 'Mulai Rekam';
   $('manual-url-input').placeholder =
-    appState.manualMode === 'vod' ? 'URL VOD Kick atau tautan .m3u8' : 'https://kick.com/xqc atau tautan .m3u8';
+    appState.manualMode === 'vod' ? 'URL VOD Kick atau tautan .m3u8' : 'https://kick.com/rezaauditore atau tautan .m3u8';
 });
 
 $('record-format-seg')?.addEventListener('change', (e) => {
