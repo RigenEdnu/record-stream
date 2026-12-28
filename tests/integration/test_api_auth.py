@@ -78,6 +78,11 @@ def test_security_headers_and_docs_disabled_by_default(tmp_env_dirs, fake_kick, 
         assert client.get("/redoc").status_code == 404
         assert client.get("/openapi.json").status_code == 404
 
+        for asset in ("/", "/app.js", "/styles.css"):
+            static_resp = client.get(asset)
+            assert static_resp.status_code == 200
+            assert static_resp.headers.get("cache-control") == "no-cache"
+
 
 def test_cookie_secure_flag_and_csrf_origin_validation(tmp_env_dirs, fake_kick, fake_runner, fake_disk_ok):
     data_dir, save_dir = tmp_env_dirs

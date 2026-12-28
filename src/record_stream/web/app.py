@@ -94,6 +94,8 @@ def create_app(
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "same-origin")
+        if request.url.path == "/" or request.url.path.endswith((".html", ".js", ".css")):
+            response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
     app.state.settings = cfg
