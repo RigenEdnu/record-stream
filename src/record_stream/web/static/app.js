@@ -671,33 +671,6 @@ function syncStatusUI(data) {
   appState.monitorEnabled = Boolean(mon.enabled);
   appState.pausedForVod = Boolean(mon.paused_for_vod);
 
-  // Global status pill
-  const gDot = $('global-status-dot');
-  const gState = $('global-status-state');
-  const gMeta = $('global-status-meta');
-  if (job) {
-    gDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.75)] rec-dot shrink-0';
-    gState.textContent = ws === 'recording' ? 'MEREKAM AKTIF' : ws.toUpperCase();
-    gMeta.textContent = (job.channel_slug || 'stream') + ' · ' + fmtDuration(job.duration_seconds);
-  } else if (upload) {
-    const upPct = Math.max(0, Math.min(100, Math.round(Number(upload.progress_pct || 0))));
-    gDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 rec-dot shrink-0';
-    gState.textContent = 'UPLOAD IA';
-    gMeta.textContent = (upload.channel_slug || 'upload') + ' · ' + upPct + '%';
-  } else if (mon.paused_for_vod) {
-    gDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
-    gState.textContent = 'DIJEDA VOD';
-    gMeta.textContent = 'menunggu antrean VOD';
-  } else if (mon.enabled) {
-    gDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0';
-    gState.textContent = 'MONITOR AKTIF';
-    gMeta.textContent = 'cek tiap ' + (mon.check_interval_seconds || 0) + ' detik';
-  } else {
-    gDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
-    gState.textContent = 'IDLE';
-    gMeta.textContent = 'siap merekam';
-  }
-
   // Tile 1: Worker
   const stopBtn = $('btn-stop-active');
   const wDot = $('worker-live-dot');
