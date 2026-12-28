@@ -502,6 +502,9 @@ const appState = {
   recordingsFilter: '',
   pendingDeleteFilename: null,
   pollTimer: null,
+  monitorCountdownTimer: null,
+  monitorIntervalSec: 0,
+  monitorLastScanMs: 0,
   isDraggingChannel: false,
   lastStatus: null,
 };
@@ -791,6 +794,8 @@ function syncStatusUI(data) {
   // Tile 4: Monitor
   const interval = Number(mon.check_interval_seconds || 0);
   const monStateText = mon.paused_for_vod ? 'DIJEDA' : mon.enabled ? 'AKTIF' : 'NONAKTIF';
+  appState.monitorIntervalSec = interval;
+  appState.monitorLastScanMs = mon.last_scan_at ? Date.parse(mon.last_scan_at) || 0 : 0;
   $('monitor-status-sub').innerHTML =
     '<span id="monitor-status-badge" class="font-mono uppercase">' +
     esc(monStateText) +
@@ -802,11 +807,35 @@ function syncStatusUI(data) {
     $('channels-subtitle').textContent =
       'Seret ikon garis untuk mengubah urutan prioritas pemantauan (cek tiap ' + interval + ' detik).';
   }
+  updateMonitorCountdownUI();
+  ensureMonitorCountdownTimer();
+}
+
+function updateMonitorCountdownUI() {
+  const mon = appState.lastStatus?.monitor || {};
+  const interval = appState.monitorIntervalSec || 0;
+  const monStateText = mon.paused_for_vod ? 'DIJEDA' : mon.enabled ? 'AKTIF' : 'NONAKTIF';
+  let rightLabel = interval > 0 ? interval + ' dtk' : '- dtk';
+  if (mon.enabled && !mon.paused_for_vod && interval > 0 && appState.monitorLastScanMs > 0) {
+    const elapsed = Math.floor((Date.now() - appState.monitorLastScanMs) / 1000);
+    const remaining = Math.max(0, interval - (elapsed % interval));
+    rightLabel = remaining + ' dtk';
+  }
   updateTile('tile-monitor', {
     value: appState.channels.length,
     unit: 'ch',
-    labels: [monStateText, interval + ' dtk'],
+    labels: [monStateText, rightLabel],
   });
+}
+
+function ensureMonitorCountdownTimer() {
+  const shouldRun = Boolean(appState.monitorEnabled && !appState.pausedForVod && appState.monitorIntervalSec > 0);
+  if (shouldRun && !appState.monitorCountdownTimer) {
+    appState.monitorCountdownTimer = setInterval(updateMonitorCountdownUI, 1000);
+  } else if (!shouldRun && appState.monitorCountdownTimer) {
+    clearInterval(appState.monitorCountdownTimer);
+    appState.monitorCountdownTimer = null;
+  }
 }
 
 async function refreshStatus() {
@@ -1520,6 +1549,10 @@ $('btn-logout')?.addEventListener('click', async () => {
     if (appState.pollTimer) {
       clearInterval(appState.pollTimer);
       appState.pollTimer = null;
+    }
+    if (appState.monitorCountdownTimer) {
+      clearInterval(appState.monitorCountdownTimer);
+      appState.monitorCountdownTimer = null;
     }
     showLogin(true);
   } catch (err) {
