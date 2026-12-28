@@ -13,7 +13,7 @@ class AppSettings(BaseModel):
     save_folder: Path = Path("./recordings")
     log_file: Path = Path("./data/app.log")
     check_interval_seconds: int = Field(default=45, ge=10)
-    min_free_disk_gb: float = Field(default=1.5, ge=0.2)
+    min_free_disk_gb: float = Field(default=0.5, ge=0.2)
     app_pin: str = ""
     app_user: str = "admin"
     app_secret: str = ""
@@ -44,7 +44,7 @@ class AppSettings(BaseModel):
             save_folder=Path(os.getenv("SAVE_FOLDER", "./recordings")),
             log_file=Path(os.getenv("LOG_FILE", str(default_log))),
             check_interval_seconds=int(os.getenv("CHECK_INTERVAL", "45")),
-            min_free_disk_gb=float(os.getenv("MIN_FREE_DISK_GB", "1.5")),
+            min_free_disk_gb=float(os.getenv("MIN_FREE_DISK_GB", "0.5")),
             app_pin=app_pin,
             app_user=os.getenv("APP_USER", "admin") or "admin",
             app_secret=raw_secret or secrets.token_hex(32),

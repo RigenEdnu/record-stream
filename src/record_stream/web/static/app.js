@@ -771,13 +771,14 @@ function syncStatusUI(data) {
   // Tile 3: Storage
   const totalGb = Number(disk.total_gb || 0);
   const freeGb = Number(disk.free_gb || 0);
-  const minFreeGb = Number(disk.min_free_gb || 0);
+  const minFreeGb = Number(disk.min_free_disk_gb ?? disk.min_free_gb ?? 0);
   const usedGb = Math.max(0, totalGb - freeGb);
   const usedPct = totalGb > 0 ? Math.min(100, Math.round((usedGb / totalGb) * 100)) : 0;
   const isLow = Boolean(disk.low_disk) || (minFreeGb > 0 && freeGb < minFreeGb);
   const badge = $('storage-badge');
   if (totalGb > 0) {
-    $('storage-status-sub').textContent = 'sisa ' + freeGb.toFixed(1) + ' GB · batas ' + minFreeGb.toFixed(0) + ' GB';
+    const minFreeLabel = minFreeGb < 1 && minFreeGb > 0 ? Math.round(minFreeGb * 1024) + ' MB' : minFreeGb.toFixed(minFreeGb % 1 === 0 ? 0 : 1) + ' GB';
+    $('storage-status-sub').textContent = 'sisa ' + freeGb.toFixed(1) + ' GB · batas ' + minFreeLabel;
     badge.textContent = isLow ? 'PENUH' : 'AMAN';
     badge.className = isLow ? 'lsdt-badge is-warn' : 'lsdt-badge';
     updateTile('tile-storage', {
