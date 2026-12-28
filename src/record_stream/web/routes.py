@@ -408,6 +408,26 @@ def download_recording(filename: str, request: Request) -> FileResponse:
     return FileResponse(path=target, filename=target.name, media_type="application/octet-stream")
 
 
+@router.post("/recordings/{filename}/upload", dependencies=[Depends(require_api_auth)])
+def upload_recording(filename: str, request: Request) -> dict:
+    ia_uploader = getattr(request.app.state, "ia_uploader", None)
+    if not ia_uploader or not ia_uploader.enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Internet Archive uploader belum dikonfigurasi.",
+        )
+    try:
+        target = request.app.state.recordings.get_download_path(filename)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except ActiveFileError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    ia_uploader.enqueue_async([target], title=target.stem)
+    return {"ok": True, "message": f"Upload IA dijadwalkan untuk {target.name}."}
+
+
 @router.delete("/recordings/{filename}", dependencies=[Depends(require_api_auth)])
 def delete_recording(filename: str, request: Request) -> dict:
     try:

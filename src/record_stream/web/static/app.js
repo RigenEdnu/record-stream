@@ -1243,6 +1243,7 @@ function renderRecordings() {
           <td class="py-3 pr-4 font-mono text-xs tabular-nums">${fmtSizeFromMb(r.size_mb)}</td>
           <td class="py-3 text-right whitespace-nowrap">
             ${locked ? '<span class="text-xs text-cb-ink-muted">Dilindungi</span>' : `
+              <button type="button" data-rec-upload="${esc(r.filename)}" class="h-8 px-3 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-semibold inline-flex items-center mr-1.5 hover:bg-amber-500 hover:text-white transition-colors">Upload</button>
               <a href="/api/recordings/${encodeURIComponent(r.filename)}/download" class="h-8 px-3 rounded-full bg-cb-well dark:bg-white/10 text-xs font-semibold inline-flex items-center mr-1.5 hover:bg-cb-ink hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors">Unduh</a>
               <button type="button" data-rec-del="${esc(r.filename)}" class="h-8 px-3 rounded-full bg-cb-danger/10 text-cb-danger text-xs font-semibold hover:bg-cb-danger hover:text-white transition-colors">Hapus</button>
             `}
@@ -1261,6 +1262,7 @@ function renderRecordings() {
             <span class="font-mono text-[11px] text-cb-ink-muted">${fmtSizeFromMb(r.size_mb)} · ${locked ? 'Aktif' : 'Selesai'}</span>
             ${locked ? '<span class="text-[11px] text-cb-ink-muted">Dilindungi</span>' : `
               <div class="flex items-center gap-1.5">
+                <button type="button" data-rec-upload="${esc(r.filename)}" class="h-8 px-3 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[11px] font-semibold inline-flex items-center">Upload</button>
                 <a href="/api/recordings/${encodeURIComponent(r.filename)}/download" class="h-8 px-3 rounded-full bg-cb-well dark:bg-white/10 text-[11px] font-semibold inline-flex items-center">Unduh</a>
                 <button type="button" data-rec-del="${esc(r.filename)}" class="h-8 px-3 rounded-full bg-cb-danger text-white text-[11px] font-semibold">Hapus</button>
               </div>
@@ -1559,15 +1561,30 @@ $('recordings-filter-input')?.addEventListener('input', (e) => {
   renderRecordings();
 });
 
-function handleRecordingDeleteClick(e) {
+async function handleRecordingActionClick(e) {
+  const uploadBtn = e.target.closest('[data-rec-upload]');
+  if (uploadBtn) {
+    const fn = uploadBtn.dataset.recUpload;
+    uploadBtn.disabled = true;
+    try {
+      const res = await api('/api/recordings/' + encodeURIComponent(fn) + '/upload', { method: 'POST' });
+      showToast(res.message || 'Upload IA dimulai.', 'success');
+      await refreshStatus();
+    } catch (err) {
+      showToast(err.message, 'danger');
+    } finally {
+      uploadBtn.disabled = false;
+    }
+    return;
+  }
   const btn = e.target.closest('[data-rec-del]');
   if (!btn) return;
   appState.pendingDeleteFilename = btn.dataset.recDel;
   $('delete-filename').textContent = appState.pendingDeleteFilename;
   openModal('delete-modal');
 }
-$('recordings-tbody')?.addEventListener('click', handleRecordingDeleteClick);
-$('recordings-mobile-list')?.addEventListener('click', handleRecordingDeleteClick);
+$('recordings-tbody')?.addEventListener('click', handleRecordingActionClick);
+$('recordings-mobile-list')?.addEventListener('click', handleRecordingActionClick);
 $('btn-cancel-delete')?.addEventListener('click', () => {
   appState.pendingDeleteFilename = null;
   closeModal('delete-modal');

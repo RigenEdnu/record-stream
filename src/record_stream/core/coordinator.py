@@ -422,7 +422,7 @@ class WorkerCoordinator:
                     output_ref = ", ".join(str(p) for p in created_paths)
                     final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
                     self._finish_job(job.job_id, final_state, output_ref, error_msg)
-                    if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
+                    if final_state == JobState.COMPLETED and self.ia_uploader and self.ia_uploader.enabled:
                         self.ia_uploader.enqueue_async(
                             output_paths,
                             title=job.title,
@@ -434,7 +434,7 @@ class WorkerCoordinator:
 
             final_state = JobState.STOPPED if manual_stop else (JobState.COMPLETED if success else JobState.FAILED)
             self._finish_job(job.job_id, final_state, str(final_path), error_msg)
-            if final_state in (JobState.COMPLETED, JobState.STOPPED) and self.ia_uploader and self.ia_uploader.enabled:
+            if final_state == JobState.COMPLETED and self.ia_uploader and self.ia_uploader.enabled:
                 self.ia_uploader.enqueue_async(
                     output_paths,
                     title=job.title,
