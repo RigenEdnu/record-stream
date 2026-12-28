@@ -936,15 +936,85 @@ function renderChannels() {
 
 function bindChannelDrag(container) {
   let draggedSlug = null;
+  let activePointerId = null;
+  let draggedRow = null;
+
+  async function reorderToTarget(targetSlug) {
+    if (!draggedSlug || !targetSlug || draggedSlug === targetSlug) return;
+    const order = appState.channels.map((c) => c.slug);
+    const fromIdx = order.indexOf(draggedSlug);
+    const toIdx = order.indexOf(targetSlug);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const [moved] = order.splice(fromIdx, 1);
+    order.splice(toIdx, 0, moved);
+    try {
+      const res = await api('/api/channels/reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ order }),
+      });
+      appState.channels = res.items || [];
+      renderChannels();
+      showToast('Urutan prioritas channel diperbarui.', 'success');
+    } catch (err) {
+      showToast(err.message, 'danger');
+    }
+  }
+
+  function clearDragUI() {
+    if (draggedRow) {
+      draggedRow.draggable = false;
+      draggedRow.classList.remove('is-dragging');
+    }
+    container.querySelectorAll('.is-drop-target').forEach((el) => el.classList.remove('is-drop-target'));
+    appState.isDraggingChannel = false;
+    draggedSlug = null;
+    draggedRow = null;
+    activePointerId = null;
+  }
+
   container.querySelectorAll('.channel-row').forEach((row) => {
     const handle = row.querySelector('.drag-handle');
     if (handle) {
-      handle.addEventListener('pointerdown', () => {
+      handle.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+          e.preventDefault();
+          draggedSlug = row.dataset.slug;
+          draggedRow = row;
+          activePointerId = e.pointerId;
+          appState.isDraggingChannel = true;
+          row.classList.add('is-dragging');
+          handle.setPointerCapture?.(e.pointerId);
+          return;
+        }
         row.draggable = true;
       });
-      handle.addEventListener('pointerup', () => {
-        row.draggable = false;
+      handle.addEventListener('pointermove', (e) => {
+        if (activePointerId !== e.pointerId || !draggedRow) return;
+        e.preventDefault();
+        container.querySelectorAll('.is-drop-target').forEach((el) => el.classList.remove('is-drop-target'));
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.channel-row');
+        if (hit && container.contains(hit) && hit.dataset.slug !== draggedSlug) {
+          hit.classList.add('is-drop-target');
+        }
       });
+      const finishPointerDrag = async (e) => {
+        if (activePointerId !== e.pointerId) {
+          row.draggable = false;
+          return;
+        }
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest('.channel-row');
+        const targetSlug = hit && container.contains(hit) ? hit.dataset.slug : null;
+        handle.releasePointerCapture?.(e.pointerId);
+        const fromSlug = draggedSlug;
+        clearDragUI();
+        if (fromSlug && targetSlug && fromSlug !== targetSlug) {
+          draggedSlug = fromSlug;
+          await reorderToTarget(targetSlug);
+          draggedSlug = null;
+        }
+      };
+      handle.addEventListener('pointerup', finishPointerDrag);
+      handle.addEventListener('pointercancel', finishPointerDrag);
     }
     row.addEventListener('dragstart', (e) => {
       if (!row.draggable) {
@@ -952,16 +1022,11 @@ function bindChannelDrag(container) {
         return;
       }
       draggedSlug = row.dataset.slug;
+      draggedRow = row;
       appState.isDraggingChannel = true;
       row.classList.add('is-dragging');
     });
-    row.addEventListener('dragend', () => {
-      row.draggable = false;
-      row.classList.remove('is-dragging');
-      container.querySelectorAll('.is-drop-target').forEach((el) => el.classList.remove('is-drop-target'));
-      appState.isDraggingChannel = false;
-      draggedSlug = null;
-    });
+    row.addEventListener('dragend', clearDragUI);
     row.addEventListener('dragover', (e) => {
       e.preventDefault();
       if (row.dataset.slug !== draggedSlug) row.classList.add('is-drop-target');
@@ -971,24 +1036,7 @@ function bindChannelDrag(container) {
       e.preventDefault();
       row.classList.remove('is-drop-target');
       const targetSlug = row.dataset.slug;
-      if (!draggedSlug || !targetSlug || draggedSlug === targetSlug) return;
-      const order = appState.channels.map((c) => c.slug);
-      const fromIdx = order.indexOf(draggedSlug);
-      const toIdx = order.indexOf(targetSlug);
-      if (fromIdx < 0 || toIdx < 0) return;
-      const [moved] = order.splice(fromIdx, 1);
-      order.splice(toIdx, 0, moved);
-      try {
-        const res = await api('/api/channels/reorder', {
-          method: 'PUT',
-          body: JSON.stringify({ order }),
-        });
-        appState.channels = res.items || [];
-        renderChannels();
-        showToast('Urutan prioritas channel diperbarui.', 'success');
-      } catch (err) {
-        showToast(err.message, 'danger');
-      }
+      await reorderToTarget(targetSlug);
     });
   });
 }
