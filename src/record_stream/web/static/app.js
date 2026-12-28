@@ -675,6 +675,7 @@ function syncStatusUI(data) {
   appState.pausedForVod = Boolean(mon.paused_for_vod);
 
   // Tile 1: Worker
+  const workerTile = $('tile-worker');
   const stopBtn = $('btn-stop-active');
   const wDot = $('worker-live-dot');
   const badgeLive = $('worker-badge-live');
@@ -701,12 +702,13 @@ function syncStatusUI(data) {
 
   if (job) {
     const sizeLabel = fmtSizeFromMb(job.file_size_mb);
-    const rateLabel = job.bitrate_kbps > 0 ? Math.round(job.bitrate_kbps) + ' kbps' : '-';
+    const rateLabel = job.bitrate_kbps > 0 ? Math.round(job.bitrate_kbps).toLocaleString('en-US') + ' kbps' : '-';
     $('worker-channel-name').textContent = job.channel_slug || 'stream';
     $('worker-quality-pill').textContent = job.actual_quality || job.requested_quality || 'best';
     $('worker-duration-label').textContent = fmtDuration(job.duration_seconds);
     wDot.className = 'lsdt-live-dot rec-dot';
     stopBtn.hidden = false;
+    workerTile?.classList.add('has-stop-btn');
     if (job.mode === 'vod') {
       const hasPct = typeof job.progress_pct === 'number' && Number.isFinite(job.progress_pct);
       const pct = hasPct ? Math.max(0, Math.min(100, Math.round(job.progress_pct))) : null;
@@ -733,6 +735,7 @@ function syncStatusUI(data) {
     $('worker-duration-label').textContent = fmtDuration(upload.duration_seconds || 0);
     wDot.className = 'lsdt-live-dot rec-dot';
     stopBtn.hidden = true;
+    workerTile?.classList.remove('has-stop-btn');
     updateTile('tile-worker', {
       value: uploadPct !== null ? String(uploadPct) : '--',
       unit: '%',
@@ -745,6 +748,7 @@ function syncStatusUI(data) {
     $('worker-duration-label').textContent = '00:00:00';
     wDot.className = 'lsdt-live-dot is-idle';
     stopBtn.hidden = true;
+    workerTile?.classList.remove('has-stop-btn');
     updateTile('tile-worker', {
       value: '0',
       unit: '',

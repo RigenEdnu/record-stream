@@ -132,15 +132,17 @@
           <div class="lsdt-glass"></div>
           <div class="lsdt-face">
             <h3 class="lsdt-title">Worker</h3>
-            <div id="worker-mode-badges" class="lsdt-worker-badges" aria-label="Status Tugas Worker">
-              <span id="worker-badge-live" class="lsdt-worker-pill" hidden>LIVE</span>
-              <span id="worker-badge-vod" class="lsdt-worker-pill" hidden>VOD</span>
-              <span id="worker-badge-upload" class="lsdt-worker-pill" hidden>UPLOAD</span>
+            <div class="lsdt-worker-top-right" aria-label="Status Tugas Worker">
+              <div id="worker-mode-badges" class="lsdt-worker-badges">
+                <span id="worker-badge-live" class="lsdt-worker-pill" hidden>LIVE</span>
+                <span id="worker-badge-vod" class="lsdt-worker-pill" hidden>VOD</span>
+                <span id="worker-badge-upload" class="lsdt-worker-pill" hidden>UPLOAD</span>
+              </div>
+              <span id="worker-quality-pill" class="lsdt-res-pill">-</span>
             </div>
             <div id="worker-meta-row" class="lsdt-meta-row">
               <span id="worker-live-dot" class="lsdt-live-dot is-idle"></span>
               <span id="worker-channel-name" class="lsdt-ch-name">Idle</span>
-              <span id="worker-quality-pill" class="lsdt-res-pill">-</span>
             </div>
             <div id="worker-duration-label" class="lsdt-duration">00:00:00</div>
             <button id="btn-stop-active" type="button" class="lsdt-action lsdt-action-worker" hidden>Hentikan</button>
