@@ -696,7 +696,7 @@ function syncStatusUI(data) {
   if (badgeUpload) {
     badgeUpload.hidden = !upload;
     badgeUpload.className = upload ? 'lsdt-worker-pill is-upload' : 'lsdt-worker-pill';
-    badgeUpload.textContent = upload && uploadPct !== null ? 'UPLOAD ' + uploadPct + '%' : 'UPLOAD';
+    badgeUpload.textContent = 'UPLOAD';
   }
 
   if (job) {
