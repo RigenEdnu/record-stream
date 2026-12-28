@@ -806,11 +806,7 @@ function syncStatusUI(data) {
     appState.monitorLastScanMs = 0;
   }
   $('monitor-status-sub').innerHTML =
-    '<span id="monitor-status-badge" class="font-mono uppercase">' +
-    esc(monStateText) +
-    '</span> · ' +
-    interval +
-    ' detik';
+    '<span id="monitor-status-badge" class="font-mono uppercase">' + esc(monStateText) + '</span>';
   $('btn-toggle-monitor-text').textContent = mon.enabled ? 'Hentikan' : 'Mulai';
   if ($('channels-subtitle')) {
     $('channels-subtitle').textContent =
