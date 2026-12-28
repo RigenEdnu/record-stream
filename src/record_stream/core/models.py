@@ -69,6 +69,8 @@ class RecordingJob(BaseModel):
     progress_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     completed_segments: int = Field(default=0, ge=0)
     total_segments: Optional[int] = Field(default=None, ge=1)
+    split_parts: int = Field(default=1, ge=1, le=6)
+    current_part: int = Field(default=1, ge=1)
     started_at: Optional[datetime] = None
     ended_at: Optional[datetime] = None
     error_message: Optional[str] = Field(default=None, max_length=500)

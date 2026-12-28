@@ -81,6 +81,8 @@ class ProcessRunner:
         quality: str,
         output_ts: Path,
         mode: str = "live",
+        hls_start_offset: Optional[str] = None,
+        hls_duration: Optional[str] = None,
     ) -> list[str]:
         cmd = [
             self.streamlink_bin,
@@ -88,6 +90,10 @@ class ProcessRunner:
         ]
         if mode == "vod":
             cmd.extend(["--loglevel", "debug"])
+        if hls_start_offset:
+            cmd.extend(["--hls-start-offset", hls_start_offset])
+        if hls_duration:
+            cmd.extend(["--hls-duration", hls_duration])
         q = (quality or "best").strip()
         cmd.extend([
             "--output",
@@ -107,6 +113,8 @@ class ProcessRunner:
         on_pid: Optional[Callable[[int], None]] = None,
         on_quality: Optional[Callable[[str], None]] = None,
         on_segment: Optional[Callable[[int], None]] = None,
+        hls_start_offset: Optional[str] = None,
+        hls_duration: Optional[str] = None,
     ) -> tuple[bool, list[Path], Optional[str]]:
         """Record stream to .ts (with bounded reconnect segments for live drops).
 
@@ -128,7 +136,14 @@ class ProcessRunner:
                 if attempt == 0
                 else output_ts.with_name(f"{output_ts.stem}_part{attempt + 1}{output_ts.suffix}")
             )
-            cmd = self._build_streamlink_cmd(stream_url, quality, seg_path, mode=mode)
+            cmd = self._build_streamlink_cmd(
+                stream_url,
+                quality,
+                seg_path,
+                mode=mode,
+                hls_start_offset=hls_start_offset,
+                hls_duration=hls_duration,
+            )
             proc = subprocess.Popen(
                 cmd,
                 stdout=subprocess.PIPE,

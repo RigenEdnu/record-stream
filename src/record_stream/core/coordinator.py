@@ -183,6 +183,8 @@ class WorkerCoordinator:
         wait: bool = False,
         manage_pause: bool = False,
         total_segments: Optional[int] = None,
+        split_parts: int = 1,
+        duration_seconds: Optional[float] = None,
     ) -> RecordingJob:
         self.check_disk_space()
         with self._lock:
@@ -203,6 +205,8 @@ class WorkerCoordinator:
                 quality=quality,
                 output_format=output_format,
                 total_segments=total_segments,
+                split_parts=split_parts,
+                duration_seconds=duration_seconds,
             )
             thread = self._worker_thread
         if wait and thread is not None:
@@ -281,6 +285,8 @@ class WorkerCoordinator:
         quality: str,
         output_format: OutputFormat,
         total_segments: Optional[int] = None,
+        split_parts: int = 1,
+        duration_seconds: Optional[float] = None,
     ) -> RecordingJob:
         self.settings.save_folder.mkdir(parents=True, exist_ok=True)
         stem = self._make_filename_stem(channel_slug, mode)
@@ -288,6 +294,11 @@ class WorkerCoordinator:
         final_path = self.settings.save_folder / f"{stem}.{output_format}"
 
         normalized_total = int(total_segments) if total_segments and total_segments > 0 else None
+        effective_parts = (
+            max(1, min(6, int(split_parts)))
+            if mode == "vod" and duration_seconds and duration_seconds > 0
+            else 1
+        )
         job = RecordingJob(
             job_id=uuid.uuid4().hex[:10],
             mode=mode,
@@ -305,6 +316,8 @@ class WorkerCoordinator:
             progress_pct=0.0 if mode == "vod" and normalized_total else None,
             completed_segments=0,
             total_segments=normalized_total,
+            split_parts=effective_parts,
+            current_part=1,
             started_at=utc_now(),
         )
         self._stop_event = threading.Event()
@@ -314,15 +327,147 @@ class WorkerCoordinator:
         self._active_files = {temp_ts.name, final_path.name}
         self._save_snapshot(job)
 
+        target_fn = self._run_split_vod_job if effective_parts > 1 else self._run_job
+        target_args = (
+            (job, stream_url, stem, effective_parts, float(duration_seconds or 0.0), self._stop_event)
+            if effective_parts > 1
+            else (job, stream_url, temp_ts, final_path, self._stop_event)
+        )
         thread = threading.Thread(
-            target=self._run_job,
-            args=(job, stream_url, temp_ts, final_path, self._stop_event),
+            target=target_fn,
+            args=target_args,
             daemon=True,
             name=f"recorder-{job.job_id}",
         )
         self._worker_thread = thread
         thread.start()
         return job.model_copy(deep=True)
+
+    @staticmethod
+    def _fmt_hms(seconds: float) -> str:
+        total = max(0, int(round(seconds)))
+        h, rem = divmod(total, 3600)
+        m, s = divmod(rem, 60)
+        return f"{h:02d}:{m:02d}:{s:02d}"
+
+    def _run_split_vod_job(
+        self,
+        job: RecordingJob,
+        stream_url: str,
+        stem: str,
+        split_parts: int,
+        duration_seconds: float,
+        stop_event: threading.Event,
+    ) -> None:
+        part_len = duration_seconds / split_parts
+        completed_outputs: list[str] = []
+        base_title = job.title or "Kick VOD"
+        total_segs = job.total_segments
+        segs_per_part = max(1, total_segs // split_parts) if total_segs else None
+
+        def on_pid(pid: int) -> None:
+            with self._lock:
+                if self._active_job and self._active_job.job_id == job.job_id:
+                    self._active_job.pid = pid
+                    self._save_snapshot(self._active_job)
+
+        def on_quality(actual: str) -> None:
+            with self._lock:
+                if self._active_job and self._active_job.job_id == job.job_id:
+                    self._active_job.actual_quality = actual
+
+        try:
+            for part_idx in range(1, split_parts + 1):
+                if stop_event.is_set():
+                    self._finish_job(job.job_id, JobState.STOPPED, ", ".join(completed_outputs) or None, None)
+                    return
+
+                start_s = (part_idx - 1) * part_len
+                offset_arg = self._fmt_hms(start_s) if part_idx > 1 else None
+                dur_arg = self._fmt_hms(part_len) if part_idx < split_parts else None
+                part_ts = self.settings.save_folder / f"{stem}_part{part_idx}.ts"
+                part_final = self.settings.save_folder / f"{stem}_part{part_idx}.{job.output_format}"
+
+                with self._lock:
+                    self._active_files.update({part_ts.name, part_final.name})
+                    if self._active_job and self._active_job.job_id == job.job_id:
+                        self._active_job.current_part = part_idx
+                        self._active_job.temp_ts_path = str(part_ts)
+                        self._active_job.output_path = str(part_final)
+                        self._active_job.state = JobState.RECORDING
+                        self._active_job.completed_segments = 0
+                        self._active_job.progress_pct = round(((part_idx - 1) / split_parts) * 100.0, 1)
+                        self._save_snapshot(self._active_job)
+
+                def on_segment(completed: int, idx: int = part_idx) -> None:
+                    with self._lock:
+                        if self._active_job and self._active_job.job_id == job.job_id:
+                            self._active_job.completed_segments = max(0, int(completed))
+                            if segs_per_part:
+                                frac = min(1.0, completed / segs_per_part)
+                                overall = (((idx - 1) + frac) / split_parts) * 100.0
+                                self._active_job.progress_pct = round(min(100.0, max(0.0, overall)), 1)
+
+                success, created_paths, error_msg = self.process_runner.record_stream(
+                    stream_url=stream_url,
+                    quality=job.requested_quality,
+                    output_ts=part_ts,
+                    stop_event=stop_event,
+                    mode="vod",
+                    on_pid=on_pid,
+                    on_quality=on_quality,
+                    on_segment=on_segment,
+                    hls_start_offset=offset_arg,
+                    hls_duration=dur_arg,
+                )
+
+                with self._lock:
+                    manual_stop = self._manual_stop
+
+                if manual_stop:
+                    self._finish_job(
+                        job.job_id,
+                        JobState.STOPPED,
+                        ", ".join(completed_outputs + [str(p) for p in created_paths]) or None,
+                        None,
+                    )
+                    return
+
+                if not success or not created_paths:
+                    self._finish_job(
+                        job.job_id,
+                        JobState.FAILED,
+                        ", ".join(completed_outputs) or None,
+                        error_msg or f"Part {part_idx}/{split_parts} gagal direkam.",
+                    )
+                    return
+
+                out_file = created_paths[0]
+                if job.output_format == "mp4":
+                    with self._lock:
+                        if self._active_job and self._active_job.job_id == job.job_id:
+                            self._active_job.state = JobState.REMUXING
+                            self._save_snapshot(self._active_job)
+                    self.process_runner.remux_to_mp4(created_paths[0], part_final)
+                    created_paths[0].unlink(missing_ok=True)
+                    out_file = part_final
+
+                completed_outputs.append(str(out_file))
+
+                # Tunggu upload IA part ini selesai (dan file lokal terhapus jika aktif) sebelum part berikut.
+                if self.ia_uploader and self.ia_uploader.enabled:
+                    self.ia_uploader.upload_file(
+                        out_file,
+                        title=f"{base_title} (Part {part_idx}/{split_parts})",
+                        channel_slug=job.channel_slug,
+                        source_url=job.source_url,
+                        recorded_at=job.started_at,
+                    )
+
+            self._finish_job(job.job_id, JobState.COMPLETED, ", ".join(completed_outputs), None)
+        except Exception as exc:
+            logger.exception("Error pada split VOD job %s: %s", job.job_id, exc)
+            self._finish_job(job.job_id, JobState.FAILED, ", ".join(completed_outputs) or None, str(exc)[:500])
 
     def _run_job(
         self,

@@ -277,6 +277,22 @@
                   <span id="manual-submit-label">Mulai Rekam</span>
                 </button>
               </div>
+              <div id="vod-split-controls" class="sm:col-span-12 flex flex-col gap-2.5 pt-2 border-t border-cb-ink/10 dark:border-white/10" hidden>
+                <div class="flex flex-wrap items-center gap-2.5">
+                  <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Bagi Part (VOD):</span>
+                  <lg-segmented id="vod-parts-seg" value="1" label="Jumlah Part VOD">
+                    <button type="button" value="1">1 (Utuh)</button>
+                    <button type="button" value="2">2 Part</button>
+                    <button type="button" value="3">3 Part</button>
+                    <button type="button" value="4">4 Part</button>
+                  </lg-segmented>
+                  <button id="btn-estimate-vod" type="button" class="h-9 px-3.5 rounded-full bg-cb-well dark:bg-white/10 text-xs font-semibold text-cb-ink dark:text-white hover:bg-cb-ink hover:text-white dark:hover:bg-white dark:hover:text-neutral-950 transition-colors">
+                    Cek Estimasi Ukuran
+                  </button>
+                  <span id="vod-estimate-meta" class="font-mono text-[11px] text-cb-ink-muted dark:text-slate-400"></span>
+                </div>
+                <div id="vod-estimate-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2" hidden></div>
+              </div>
             </form>
           </section>
 

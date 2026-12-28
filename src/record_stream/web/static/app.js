@@ -1347,11 +1347,89 @@ $('btn-toggle-monitor')?.addEventListener('click', async () => {
 });
 
 // Mode & Format <lg-segmented>
+function renderVodEstimates() {
+  const listEl = $('vod-estimate-list');
+  const metaEl = $('vod-estimate-meta');
+  if (!listEl || !metaEl) return;
+  const info = appState.vodEstimate;
+  if (!info || !info.duration_seconds) {
+    listEl.hidden = true;
+    listEl.innerHTML = '';
+    metaEl.textContent = '';
+    return;
+  }
+  const parts = Math.max(1, Number(appState.vodSplitParts || 1));
+  const partDur = info.duration_seconds / parts;
+  metaEl.textContent =
+    'Durasi: ' + fmtDuration(info.duration_seconds) +
+    (parts > 1 ? ' · ~' + fmtDuration(partDur) + '/part (' + parts + ' part)' : ' · utuh');
+  const estimates = info.estimates || [];
+  if (!estimates.length) {
+    listEl.hidden = true;
+    listEl.innerHTML = '';
+    return;
+  }
+  const selectedQ = ($('manual-res-select')?.value || 'best').toLowerCase();
+  listEl.hidden = false;
+  listEl.innerHTML = estimates
+    .map((e) => {
+      const totalStr = e.estimated_mb ? '~' + fmtSizeFromMb(e.estimated_mb) : '-';
+      const perPartStr = e.estimated_mb && parts > 1 ? ' · ~' + fmtSizeFromMb(e.estimated_mb / parts) + '/part' : '';
+      const active = e.quality.toLowerCase() === selectedQ;
+      const bwTag = e.is_average ? 'avg' : 'peak';
+      return `<div class="rounded-cb-inner px-3 py-2 border text-xs flex items-center justify-between gap-2 ${
+        active
+          ? 'bg-cb-ocean/10 border-cb-ocean/40 text-cb-ink dark:text-white'
+          : 'bg-cb-well/70 dark:bg-white/5 border-black/5 dark:border-white/10 text-cb-ink dark:text-slate-200'
+      }">
+        <span class="font-mono font-semibold">${esc(e.quality)}</span>
+        <span class="font-mono text-[11px] tabular-nums text-right">${esc(totalStr + perPartStr)} <span class="opacity-60">(${bwTag})</span></span>
+      </div>`;
+    })
+    .join('');
+}
+
 $('record-mode-seg')?.addEventListener('change', (e) => {
   appState.manualMode = e.detail?.value === 'vod' ? 'vod' : 'live';
   $('manual-submit-label').textContent = appState.manualMode === 'vod' ? 'Unduh VOD' : 'Mulai Rekam';
   $('manual-url-input').placeholder =
     appState.manualMode === 'vod' ? 'URL VOD Kick atau tautan .m3u8' : 'https://kick.com/rezaauditore atau tautan .m3u8';
+  const splitEl = $('vod-split-controls');
+  if (splitEl) splitEl.hidden = appState.manualMode !== 'vod';
+  renderVodEstimates();
+});
+
+$('vod-parts-seg')?.addEventListener('change', (e) => {
+  const n = parseInt(e.detail?.value || '1', 10);
+  appState.vodSplitParts = Number.isFinite(n) ? Math.min(6, Math.max(1, n)) : 1;
+  renderVodEstimates();
+});
+
+$('btn-estimate-vod')?.addEventListener('click', async () => {
+  const url = $('manual-url-input').value.trim();
+  if (!url) {
+    showToast('Masukkan URL VOD terlebih dahulu.', 'danger');
+    return;
+  }
+  const btn = $('btn-estimate-vod');
+  btn.disabled = true;
+  try {
+    const q = $('manual-res-select').value || 'best';
+    const data = await api('/api/vod/estimate?url=' + encodeURIComponent(url) + '&quality=' + encodeURIComponent(q));
+    appState.vodEstimate = data;
+    renderVodEstimates();
+    if (!data.duration_seconds) {
+      showToast('Durasi VOD tidak ditemukan pada playlist.', 'danger');
+    } else {
+      showToast('Estimasi ukuran VOD diperbarui.', 'success');
+    }
+  } catch (err) {
+    appState.vodEstimate = null;
+    renderVodEstimates();
+    showToast(err.message, 'danger');
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 $('record-format-seg')?.addEventListener('change', (e) => {
@@ -1370,9 +1448,12 @@ $('manual-record-form')?.addEventListener('submit', async (e) => {
         url,
         quality: $('manual-res-select').value || 'best',
         output_format: appState.manualFormat,
+        split_parts: appState.manualMode === 'vod' ? Number(appState.vodSplitParts || 1) : 1,
       }),
     });
     $('manual-url-input').value = '';
+    appState.vodEstimate = null;
+    renderVodEstimates();
     showToast(appState.manualMode === 'vod' ? 'Unduhan VOD dimulai.' : 'Perekaman live dimulai.', 'success');
     await refreshStatus();
   } catch (err) {

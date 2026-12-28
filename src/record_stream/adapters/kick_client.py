@@ -8,6 +8,8 @@ import httpx
 
 from record_stream.adapters.m3u8_parser import (
     count_m3u8_segments,
+    get_m3u8_duration_seconds,
+    parse_master_m3u8_bandwidths,
     parse_master_m3u8_variant_url,
     parse_master_m3u8_variants,
 )
@@ -223,3 +225,38 @@ class KickClient:
                 return count_m3u8_segments(text)
         except Exception:
             return None
+
+    def get_vod_playlist_info(self, stream_url: str, quality: str = "best") -> dict[str, object]:
+        """Return total duration, segment count, and per-quality size estimates for a VOD."""
+        target = validate_public_http_url(stream_url.strip())
+        with self._client(follow_redirects=False) as client:
+            resp = self._get_public_url(client, target)
+            resp.raise_for_status()
+            text = resp.text
+            variants = parse_master_m3u8_bandwidths(text) if "#EXT-X-STREAM-INF" in text else []
+            media_text = text
+            if "#EXT-X-STREAM-INF" in text:
+                variant_uri = parse_master_m3u8_variant_url(text, quality)
+                if not variant_uri:
+                    return {"duration_seconds": None, "total_segments": None, "estimates": []}
+                media_url = validate_public_http_url(urljoin(str(resp.url), variant_uri))
+                media_resp = self._get_public_url(client, media_url)
+                media_resp.raise_for_status()
+                media_text = media_resp.text
+            duration_s = get_m3u8_duration_seconds(media_text)
+            total_segments = count_m3u8_segments(media_text)
+            estimates = []
+            for v in variants:
+                bw = int(v["bandwidth_bps"])
+                est_mb = round((bw / 8.0) * duration_s / (1024 * 1024), 1) if duration_s and bw > 0 else None
+                estimates.append({
+                    "quality": v["quality"],
+                    "bandwidth_kbps": round(bw / 1000.0, 1) if bw > 0 else None,
+                    "is_average": bool(v["is_average"]),
+                    "estimated_mb": est_mb,
+                })
+            return {
+                "duration_seconds": round(duration_s, 1) if duration_s else None,
+                "total_segments": total_segments,
+                "estimates": estimates,
+            }

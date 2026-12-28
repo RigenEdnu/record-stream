@@ -52,6 +52,7 @@ class RecordStartRequest(BaseModel):
     url: str
     quality: str = "480p"
     output_format: Literal["mp4", "ts"] = "mp4"
+    split_parts: int = Field(default=1, ge=1, le=6)
 
 
 class QueueEntryInput(BaseModel):
@@ -279,11 +280,17 @@ def start_record(body: RecordStartRequest, request: Request) -> dict:
         else:
             slug = "direct" if target.lower().endswith(".m3u8") else target.split("/")[3].lower()
             stream_url = kick.resolve_vod_stream_url(target)
-            total_segments = (
+            playlist_info = (
+                kick.get_vod_playlist_info(stream_url, body.quality)
+                if hasattr(kick, "get_vod_playlist_info")
+                else {}
+            )
+            total_segments = playlist_info.get("total_segments") or (
                 kick.get_vod_total_segments(stream_url, body.quality)
                 if hasattr(kick, "get_vod_total_segments")
                 else None
             )
+            duration_seconds = playlist_info.get("duration_seconds")
             job = coord.start_vod_job(
                 channel_slug=slug,
                 source_url=target,
@@ -294,6 +301,8 @@ def start_record(body: RecordStartRequest, request: Request) -> dict:
                 wait=False,
                 manage_pause=True,
                 total_segments=total_segments,
+                split_parts=body.split_parts,
+                duration_seconds=duration_seconds,
             )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
@@ -344,6 +353,25 @@ def list_vod_resolutions(request: Request, url: str = Query(..., min_length=1)) 
         logger.exception("Gagal membaca resolusi stream dari upstream.")
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Gagal membaca resolusi stream.")
     return {"variants": variants}
+
+
+@router.get("/vod/estimate", dependencies=[Depends(require_api_auth)])
+def estimate_vod_size(
+    request: Request,
+    url: str = Query(..., min_length=1),
+    quality: str = Query(default="best"),
+) -> dict:
+    try:
+        target = normalize_kick_target(url, "vod")
+        kick = request.app.state.kick_client
+        stream_url = kick.resolve_vod_stream_url(target)
+        info = kick.get_vod_playlist_info(stream_url, quality)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    except Exception:
+        logger.exception("Gagal menghitung estimasi ukuran VOD.")
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Gagal menghitung estimasi ukuran VOD.")
+    return info
 
 
 @router.get("/queue", dependencies=[Depends(require_api_auth)])

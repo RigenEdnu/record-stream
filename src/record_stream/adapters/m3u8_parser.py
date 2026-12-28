@@ -85,3 +85,57 @@ def count_m3u8_segments(content: str) -> Optional[int]:
         return None
     count = sum(1 for line in content.splitlines() if line.startswith("#EXTINF:"))
     return count if count > 0 else None
+
+
+def get_m3u8_duration_seconds(content: str) -> Optional[float]:
+    """Sum #EXTINF durations for a VOD HLS media playlist."""
+    if not content or "#EXTINF:" not in content or "#EXT-X-ENDLIST" not in content:
+        return None
+    total = 0.0
+    found = False
+    for line in content.splitlines():
+        if line.startswith("#EXTINF:"):
+            m = re.match(r"#EXTINF:\s*([\d.]+)", line)
+            if m:
+                total += float(m.group(1))
+                found = True
+    return total if found and total > 0 else None
+
+
+def parse_master_m3u8_bandwidths(content: str) -> list[dict[str, object]]:
+    """Return variant labels with bandwidth (bps) from an HLS master playlist."""
+    if not content or "#EXT-X-STREAM-INF" not in content:
+        return []
+    seen: dict[str, dict[str, object]] = {}
+    lines = [line.strip() for line in content.splitlines()]
+    for idx, line in enumerate(lines):
+        if not line.startswith("#EXT-X-STREAM-INF"):
+            continue
+        uri = ""
+        for next_line in lines[idx + 1 :]:
+            if next_line and not next_line.startswith("#"):
+                uri = next_line
+                break
+        if not uri:
+            continue
+        avg_bw = re.search(r"AVERAGE-BANDWIDTH=(\d+)", line)
+        peak_bw = re.search(r"(?<![A-Z-])BANDWIDTH=(\d+)", line)
+        bw = int(avg_bw.group(1)) if avg_bw else (int(peak_bw.group(1)) if peak_bw else 0)
+        res_match = re.search(r"RESOLUTION=\d+x(\d+)", line)
+        fps_match = re.search(r"FRAME-RATE=([\d.]+)", line)
+        if not res_match:
+            continue
+        height = int(res_match.group(1))
+        fps = float(fps_match.group(1)) if fps_match else None
+        label = f"{height}p{int(round(fps))}" if fps and fps >= 50 else f"{height}p"
+        score = height * 100 + (int(round(fps)) if fps else 30)
+        prev = seen.get(label)
+        if not prev or bw > int(prev["bandwidth_bps"]):
+            seen[label] = {
+                "quality": label,
+                "bandwidth_bps": bw,
+                "is_average": bool(avg_bw),
+                "score": score,
+                "uri": uri,
+            }
+    return sorted(seen.values(), key=lambda x: int(x["score"]), reverse=True)
