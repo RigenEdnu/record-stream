@@ -161,6 +161,8 @@ def get_status(request: Request) -> dict:
             "progress_pct": job.progress_pct,
             "completed_segments": job.completed_segments,
             "total_segments": job.total_segments,
+            "split_parts": job.split_parts,
+            "current_part": job.current_part,
         }
 
     ia_uploader = getattr(request.app.state, "ia_uploader", None)

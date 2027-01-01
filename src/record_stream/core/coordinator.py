@@ -396,17 +396,16 @@ class WorkerCoordinator:
                         self._active_job.output_path = str(part_final)
                         self._active_job.state = JobState.RECORDING
                         self._active_job.completed_segments = 0
-                        self._active_job.progress_pct = round(((part_idx - 1) / split_parts) * 100.0, 1)
+                        self._active_job.progress_pct = 0.0
                         self._save_snapshot(self._active_job)
 
-                def on_segment(completed: int, idx: int = part_idx) -> None:
+                def on_segment(completed: int) -> None:
                     with self._lock:
                         if self._active_job and self._active_job.job_id == job.job_id:
                             self._active_job.completed_segments = max(0, int(completed))
                             if segs_per_part:
                                 frac = min(1.0, completed / segs_per_part)
-                                overall = (((idx - 1) + frac) / split_parts) * 100.0
-                                self._active_job.progress_pct = round(min(100.0, max(0.0, overall)), 1)
+                                self._active_job.progress_pct = round(min(100.0, max(0.0, frac * 100.0)), 1)
 
                 success, created_paths, error_msg = self.process_runner.record_stream(
                     stream_url=stream_url,
