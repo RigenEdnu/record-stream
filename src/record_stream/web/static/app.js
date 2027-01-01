@@ -1518,14 +1518,30 @@ function renderVodEstimates() {
     .join('');
 }
 
-$('record-mode-seg')?.addEventListener('change', (e) => {
-  appState.manualMode = e.detail?.value === 'vod' ? 'vod' : 'live';
-  $('manual-submit-label').textContent = appState.manualMode === 'vod' ? 'Unduh VOD' : 'Mulai Rekam';
+const KICK_VOD_URL_RE = /^https?:\/\/(?:www\.)?kick\.com\/[a-z0-9_-]+\/videos\/[a-z0-9-]+(?:\/)?(?:[?#].*)?$/i;
+
+function applyManualMode(mode) {
+  const next = mode === 'vod' ? 'vod' : 'live';
+  appState.manualMode = next;
+  const seg = $('record-mode-seg');
+  if (seg && seg.value !== next) seg.value = next;
+  $('manual-submit-label').textContent = next === 'vod' ? 'Unduh VOD' : 'Mulai Rekam';
   $('manual-url-input').placeholder =
-    appState.manualMode === 'vod' ? 'URL VOD Kick atau tautan .m3u8' : 'https://kick.com/rezaauditore atau tautan .m3u8';
+    next === 'vod' ? 'URL VOD Kick atau tautan .m3u8' : 'https://kick.com/rezaauditore atau tautan .m3u8';
   const splitEl = $('vod-split-controls');
-  if (splitEl) splitEl.hidden = appState.manualMode !== 'vod';
+  if (splitEl) splitEl.hidden = next !== 'vod';
   renderVodEstimates();
+}
+
+$('record-mode-seg')?.addEventListener('change', (e) => {
+  applyManualMode(e.detail?.value);
+});
+
+$('manual-url-input')?.addEventListener('input', (e) => {
+  const val = e.target.value.trim();
+  if (KICK_VOD_URL_RE.test(val) && appState.manualMode !== 'vod') {
+    applyManualMode('vod');
+  }
 });
 
 $('vod-parts-seg')?.addEventListener('change', (e) => {
