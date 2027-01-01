@@ -415,8 +415,18 @@
           rafId = requestAnimationFrame(frame);
         }
 
+        let lastOptsKey = '';
         tileControllers.set(tile, {
           update(opts) {
+            const nextKey = JSON.stringify([
+              opts.value,
+              opts.unit,
+              opts.jitter,
+              opts.visualValue,
+              opts.labels,
+            ]);
+            if (nextKey === lastOptsKey) return;
+            lastOptsKey = nextKey;
             if (opts.value !== undefined) {
               parsed = parseVal(opts.value);
               ensureCols(parsed.text);
@@ -1760,106 +1770,14 @@ async function boot() {
 
 boot();
 
-      // Liquid Glass Optical Engine (<lg-lens> inspired)
-      // Preset: radius=80, refraction=28, bezel=0.6, curvature=4, chroma=0.15, blur=0, specular=0.5
+      // Liquid Glass Optical Engine — GPU-composited CSS backdrop blur
+      // (SVG feDisplacementMap 3-channel filter disabled to prevent scroll lag on high-FPS displays)
       // -----------------------------------------------------------------------
       (function initLiquidGlassOptics() {
-        const defsEl = document.getElementById('lg-svg-defs');
-        if (!defsEl) return;
-
-        // Detect Chromium SVG backdrop-filter support safely (fallback gracefully on Safari/Firefox)
-        const ua = navigator.userAgent || '';
-        const isChromium = /Chrome|Chromium|Edg\//.test(ua) && !/OPR\//.test(ua) || /OPR\//.test(ua);
-        if (!isChromium) return;
-
-        function buildDisplacementMap(w, h, radius, bezel, curvature) {
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          const img = ctx.createImageData(w, h);
-          const data = img.data;
-          const hw = w / 2, hh = h / 2;
-          const r = Math.min(radius, hw, hh);
-          const bw = Math.max(4, Math.min(hw, hh) * bezel);
-
-          for (let y = 0; y < h; y++) {
-            for (let x = 0; x < w; x++) {
-              const px = x + 0.5 - hw;
-              const py = y + 0.5 - hh;
-              const ax = Math.abs(px) - (hw - r);
-              const ay = Math.abs(py) - (hh - r);
-              const ox = Math.max(ax, 0);
-              const oy = Math.max(ay, 0);
-              const outsideDist = Math.hypot(ox, oy);
-              const insideDist = Math.min(Math.max(ax, ay), 0);
-              const sdf = outsideDist + insideDist - r; // negative inside rounded rect
-
-              let dx = 0, dy = 0;
-              if (sdf <= 0 && sdf > -bw) {
-                const t = 1 + sdf / bw; // 0 at inner flat region, 1 at outer rim
-                const mag = Math.pow(Math.max(0, Math.min(1, t)), Math.max(1, curvature * 0.65));
-                let nx = 0, ny = 0;
-                if (outsideDist > 0.0001) {
-                  nx = (ox / outsideDist) * Math.sign(px);
-                  ny = (oy / outsideDist) * Math.sign(py);
-                } else if (ax > ay) {
-                  nx = Math.sign(px);
-                } else {
-                  ny = Math.sign(py);
-                }
-                dx = -nx * mag;
-                dy = -ny * mag;
-              }
-              const idx = (y * w + x) * 4;
-              data[idx] = Math.round(128 + dx * 127);
-              data[idx + 1] = Math.round(128 + dy * 127);
-              data[idx + 2] = 128;
-              data[idx + 3] = 255;
-            }
-          }
-          ctx.putImageData(img, 0, 0);
-          return canvas.toDataURL('image/png');
-        }
-
-        function createLensFilter(id, opts) {
-          const mapUrl = buildDisplacementMap(opts.w, opts.h, opts.radius, opts.bezel, opts.curvature);
-          const sG = opts.refraction;
-          const sR = +(sG * (1 + opts.chroma)).toFixed(2);
-          const sB = +(sG * (1 - opts.chroma)).toFixed(2);
-          const blurNode = opts.blur > 0
-            ? `<feGaussianBlur in="refract" stdDeviation="${opts.blur}" result="final"/>`
-            : `<feOffset in="refract" dx="0" dy="0" result="final"/>`;
-
-          return `
-            <filter id="${id}" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
-              <feImage href="${mapUrl}" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lgMap"/>
-              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sR}" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
-              <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chR"/>
-              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sG}" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
-              <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chG"/>
-              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sB}" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
-              <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="chB"/>
-              <feBlend in="chR" in2="chG" mode="screen" result="chRG"/>
-              <feBlend in="chRG" in2="chB" mode="screen" result="refract"/>
-              ${blurNode}
-            </filter>`;
-        }
-
-        try {
-          defsEl.innerHTML = [
-            createLensFilter('lg-filter-pill', { w: 226, h: 156, radius: 80, refraction: 28, bezel: 0.6, curvature: 4, chroma: 0.15, blur: 0 }),
-            createLensFilter('lg-filter-tile', { w: 206, h: 204, radius: 32, refraction: 22, bezel: 0.42, curvature: 4, chroma: 0.15, blur: 0 }),
-            createLensFilter('lg-filter-pane', { w: 320, h: 180, radius: 24, refraction: 14, bezel: 0.24, curvature: 3.5, chroma: 0.12, blur: 0 })
-          ].join('');
-
-          const root = document.documentElement;
-          root.style.setProperty('--lg-pill-filter', 'url(#lg-filter-pill) brightness(1.03) saturate(135%)');
-          root.style.setProperty('--lg-tile-filter', 'url(#lg-filter-tile) saturate(145%)');
-          root.style.setProperty('--lg-pane-filter', 'url(#lg-filter-pane) brightness(1.02) saturate(130%)');
-        } catch (err) {
-          // Graceful fallback to CSS blur + specular rims
-        }
+        const root = document.documentElement;
+        root.style.setProperty('--lg-pill-filter', 'blur(16px) saturate(160%)');
+        root.style.setProperty('--lg-tile-filter', 'blur(12px) saturate(145%)');
+        root.style.setProperty('--lg-pane-filter', 'blur(12px) saturate(145%)');
       })();
 
       // Pointer-reactive specular reflection (clears cleanly on pointerleave / blur / touch)
