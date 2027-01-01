@@ -898,7 +898,7 @@ function renderChannels() {
     .map((ch, idx) => {
       const enabled = Boolean(ch.enabled);
       return `
-        <tr class="channel-row group transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]" data-slug="${esc(ch.slug)}">
+        <tr class="channel-row group cursor-pointer transition-colors hover:bg-black/[0.025] dark:hover:bg-white/[0.03]" data-slug="${esc(ch.slug)}">
           <td class="py-3 pr-2 w-8">
             <button type="button" class="drag-handle w-7 h-7 rounded-lg inline-flex items-center justify-center text-cb-ink-muted hover:text-cb-ink dark:hover:text-white cursor-grab active:cursor-grabbing" aria-label="Seret untuk urutkan ${esc(ch.slug)}">
               <span class="material-symbols-outlined text-base" aria-hidden="true">drag_indicator</span>
@@ -927,7 +927,7 @@ function renderChannels() {
     .map((ch, idx) => {
       const enabled = Boolean(ch.enabled);
       return `
-        <div class="channel-row rounded-cb-inner bg-cb-well/70 dark:bg-white/5 border border-black/5 dark:border-white/10 p-3 flex items-center justify-between gap-2" data-slug="${esc(ch.slug)}">
+        <div class="channel-row cursor-pointer rounded-cb-inner bg-cb-well/70 dark:bg-white/5 border border-black/5 dark:border-white/10 p-3 flex items-center justify-between gap-2" data-slug="${esc(ch.slug)}">
           <div class="flex items-center gap-2 min-w-0">
             <button type="button" class="drag-handle w-8 h-8 rounded-lg inline-flex items-center justify-center text-cb-ink-muted shrink-0 cursor-grab active:cursor-grabbing" aria-label="Seret ${esc(ch.slug)}">
               <span class="material-symbols-outlined text-base" aria-hidden="true">drag_indicator</span>
@@ -1069,38 +1069,149 @@ async function refreshChannels() {
 
 async function handleChannelAction(e) {
   const btn = e.target.closest('[data-ch-action]');
-  if (!btn) return;
-  const slug = btn.dataset.slug;
-  const action = btn.dataset.chAction;
-  if (action === 'toggle') {
-    const currentlyEnabled = btn.dataset.enabled === 'true';
-    try {
-      await api('/api/channels/' + encodeURIComponent(slug), {
-        method: 'PUT',
-        body: JSON.stringify({ enabled: !currentlyEnabled }),
-      });
-      await refreshChannels();
-      showToast(slug + ' ' + (!currentlyEnabled ? 'diaktifkan' : 'dinonaktifkan') + '.');
-    } catch (err) {
-      showToast(err.message, 'danger');
+  if (btn) {
+    const slug = btn.dataset.slug;
+    const action = btn.dataset.chAction;
+    if (action === 'toggle') {
+      const currentlyEnabled = btn.dataset.enabled === 'true';
+      try {
+        await api('/api/channels/' + encodeURIComponent(slug), {
+          method: 'PUT',
+          body: JSON.stringify({ enabled: !currentlyEnabled }),
+        });
+        await refreshChannels();
+        showToast(slug + ' ' + (!currentlyEnabled ? 'diaktifkan' : 'dinonaktifkan') + '.');
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
+    } else if (action === 'record') {
+      try {
+        await api('/api/record/start', {
+          method: 'POST',
+          body: JSON.stringify({
+            mode: 'live',
+            url: 'https://kick.com/' + slug,
+            quality: btn.dataset.quality || 'best',
+            output_format: btn.dataset.format || 'mp4',
+          }),
+        });
+        showToast('Perekaman ' + slug + ' dimulai.', 'success');
+        await refreshStatus();
+      } catch (err) {
+        showToast(err.message, 'danger');
+      }
     }
-  } else if (action === 'record') {
-    try {
-      await api('/api/record/start', {
-        method: 'POST',
-        body: JSON.stringify({
-          mode: 'live',
-          url: 'https://kick.com/' + slug,
-          quality: btn.dataset.quality || 'best',
-          output_format: btn.dataset.format || 'mp4',
-        }),
-      });
-      showToast('Perekaman ' + slug + ' dimulai.', 'success');
-      await refreshStatus();
-    } catch (err) {
-      showToast(err.message, 'danger');
-    }
+    return;
   }
+
+  if (e.target.closest('.drag-handle, lg-switch, [data-ch-toggle]')) return;
+  const row = e.target.closest('.channel-row[data-slug]');
+  if (!row || appState.isDraggingChannel) return;
+  openEditChannelModal(row.dataset.slug);
+}
+
+// ---------------------------------------------------------------------------
+// Edit Channel Settings Modal
+// ---------------------------------------------------------------------------
+const EDIT_RES_60FPS = new Set(['1080p', '720p']);
+const EDIT_RES_VALID = new Set(['1080p', '720p', '480p', '360p', '160p']);
+const editChannelState = {
+  slug: '',
+  res: '480p',
+  fps: '30',
+  format: 'mp4',
+  enabled: false,
+};
+
+function parseChannelQuality(quality) {
+  const q = String(quality || '').trim().toLowerCase();
+  if (q === '1080p60') return { res: '1080p', fps: '60' };
+  if (q === '720p60') return { res: '720p', fps: '60' };
+  if (EDIT_RES_VALID.has(q)) return { res: q, fps: '30' };
+  return { res: '480p', fps: '30' };
+}
+
+function buildEditQuality() {
+  if (editChannelState.fps === '60' && EDIT_RES_60FPS.has(editChannelState.res)) {
+    return editChannelState.res + '60';
+  }
+  return editChannelState.res;
+}
+
+function setCardClasses(btn, active, disabled = false) {
+  if (!btn.dataset.baseClass) {
+    btn.dataset.baseClass = btn.className
+      .split(/\s+/)
+      .filter((c) => c && !/^(?:dark:|hover:)?(?:bg-|border-|opacity-|cursor-|text-(?:white|slate-|cb-|neutral-|black))/.test(c))
+      .join(' ');
+  }
+  const base = btn.dataset.baseClass;
+  if (disabled) {
+    btn.className = base + ' bg-black/[0.04] dark:bg-white/[0.04] border-black/10 dark:border-white/10 text-cb-ink/40 dark:text-slate-500 opacity-50 cursor-not-allowed';
+    btn.style.backgroundColor = '';
+    btn.style.color = '';
+    btn.style.borderColor = '';
+  } else if (active) {
+    btn.className = base + ' bg-cb-ink text-white border-cb-ink dark:bg-white dark:text-neutral-950 dark:border-white cursor-pointer';
+    btn.style.backgroundColor = document.documentElement.classList.contains('dark') ? '#ffffff' : '#14202a';
+    btn.style.color = document.documentElement.classList.contains('dark') ? '#0a0a0a' : '#ffffff';
+    btn.style.borderColor = document.documentElement.classList.contains('dark') ? '#ffffff' : '#14202a';
+  } else {
+    btn.className = base + ' bg-cb-well/80 dark:bg-white/[0.07] border-black/15 dark:border-white/15 text-cb-ink dark:text-slate-100 hover:bg-white dark:hover:bg-white/15 cursor-pointer';
+    btn.style.backgroundColor = '';
+    btn.style.color = '';
+    btn.style.borderColor = '';
+  }
+}
+
+function renderEditChannelModal() {
+  const supports60 = EDIT_RES_60FPS.has(editChannelState.res);
+  if (!supports60 && editChannelState.fps === '60') {
+    editChannelState.fps = '30';
+  }
+
+  document.querySelectorAll('#edit-res-grid [data-edit-res]').forEach((btn) => {
+    const active = btn.dataset.editRes === editChannelState.res;
+    setCardClasses(btn, active, false);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  document.querySelectorAll('#edit-fps-grid [data-edit-fps]').forEach((btn) => {
+    const fps = btn.dataset.editFps;
+    const disabled = fps === '60' && !supports60;
+    const active = !disabled && fps === editChannelState.fps;
+    btn.disabled = disabled;
+    setCardClasses(btn, active, disabled);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  document.querySelectorAll('#edit-format-grid [data-edit-format]').forEach((btn) => {
+    const active = btn.dataset.editFormat === editChannelState.format;
+    setCardClasses(btn, active, false);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+
+  const sw = $('edit-channel-auto');
+  if (sw) sw.checked = Boolean(editChannelState.enabled);
+
+  const slugLabel = $('edit-channel-slug-label');
+  if (slugLabel) slugLabel.textContent = editChannelState.slug || '-';
+
+  const summary = $('edit-channel-active-summary');
+  if (summary) summary.textContent = buildEditQuality() + ' · ' + editChannelState.format.toUpperCase();
+}
+
+function openEditChannelModal(slug) {
+  const ch = (appState.channels || []).find((c) => c.slug === slug);
+  if (!ch) return;
+  const parsed = parseChannelQuality(ch.quality);
+  editChannelState.slug = ch.slug;
+  editChannelState.res = parsed.res;
+  editChannelState.fps = parsed.fps;
+  editChannelState.format = String(ch.output_format || 'mp4').toLowerCase() === 'ts' ? 'ts' : 'mp4';
+  editChannelState.enabled = Boolean(ch.enabled);
+  renderEditChannelModal();
+  openModal('edit-channel-modal');
 }
 
 // ---------------------------------------------------------------------------
@@ -1527,6 +1638,61 @@ $('channels-mobile-list')?.addEventListener('click', handleChannelAction);
 $('channels-tbody')?.addEventListener('change', handleChannelSwitchChange);
 $('channels-mobile-list')?.addEventListener('change', handleChannelSwitchChange);
 
+// Edit Channel Modal events
+$('btn-close-edit-channel')?.addEventListener('click', () => closeModal('edit-channel-modal'));
+$('edit-channel-modal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'edit-channel-modal') closeModal('edit-channel-modal');
+});
+$('edit-res-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-edit-res]');
+  if (!btn) return;
+  editChannelState.res = btn.dataset.editRes;
+  renderEditChannelModal();
+});
+$('edit-fps-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-edit-fps]');
+  if (!btn || btn.disabled) return;
+  editChannelState.fps = btn.dataset.editFps;
+  renderEditChannelModal();
+});
+$('edit-format-grid')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-edit-format]');
+  if (!btn) return;
+  editChannelState.format = btn.dataset.editFormat;
+  renderEditChannelModal();
+});
+$('edit-channel-auto')?.addEventListener('change', (e) => {
+  editChannelState.enabled = Boolean(e.target.checked);
+});
+$('edit-channel-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!editChannelState.slug) return;
+  const saveBtn = $('btn-save-edit-channel');
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    await api('/api/channels/' + encodeURIComponent(editChannelState.slug), {
+      method: 'PUT',
+      body: JSON.stringify({
+        quality: buildEditQuality(),
+        output_format: editChannelState.format,
+        enabled: Boolean($('edit-channel-auto')?.checked),
+      }),
+    });
+    closeModal('edit-channel-modal');
+    showToast('Pengaturan ' + editChannelState.slug + ' diperbarui.', 'success');
+    await refreshChannels();
+  } catch (err) {
+    showToast(err.message, 'danger');
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('edit-channel-modal') && !$('edit-channel-modal').hidden) {
+    closeModal('edit-channel-modal');
+  }
+});
+
 // VOD events
 $('vod-search-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -1770,14 +1936,112 @@ async function boot() {
 
 boot();
 
-      // Liquid Glass Optical Engine — GPU-composited CSS backdrop blur
-      // (SVG feDisplacementMap 3-channel filter disabled to prevent scroll lag on high-FPS displays)
+      // Liquid Glass Optical Engine — SVG refraction lens for dock pill only;
+      // tiles and panes stay on GPU-composited CSS backdrop blur for smooth high-FPS scrolling.
       // -----------------------------------------------------------------------
       (function initLiquidGlassOptics() {
         const root = document.documentElement;
         root.style.setProperty('--lg-pill-filter', 'blur(16px) saturate(160%)');
         root.style.setProperty('--lg-tile-filter', 'blur(12px) saturate(145%)');
         root.style.setProperty('--lg-pane-filter', 'blur(12px) saturate(145%)');
+
+        const defsEl = document.getElementById('lg-svg-defs');
+        if (!defsEl) return;
+
+        // Chromium-only SVG backdrop-filter support; other browsers keep CSS blur fallback
+        const ua = navigator.userAgent || '';
+        const isChromium = (/Chrome|Chromium|Edg\//.test(ua) && !/OPR\//.test(ua)) || /OPR\//.test(ua);
+        if (!isChromium) return;
+
+        function buildDisplacementMap(w, h, radius, bezel, curvature) {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          const img = ctx.createImageData(w, h);
+          const data = img.data;
+          const hw = w / 2, hh = h / 2;
+          const r = Math.min(radius, hw, hh);
+          const bw = Math.max(4, Math.min(hw, hh) * bezel);
+
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const px = x + 0.5 - hw;
+              const py = y + 0.5 - hh;
+              const ax = Math.abs(px) - (hw - r);
+              const ay = Math.abs(py) - (hh - r);
+              const ox = Math.max(ax, 0);
+              const oy = Math.max(ay, 0);
+              const outsideDist = Math.hypot(ox, oy);
+              const insideDist = Math.min(Math.max(ax, ay), 0);
+              const sdf = outsideDist + insideDist - r;
+
+              let dx = 0, dy = 0;
+              if (sdf <= 0 && sdf > -bw) {
+                const t = 1 + sdf / bw;
+                const mag = Math.pow(Math.max(0, Math.min(1, t)), Math.max(1, curvature * 0.65));
+                let nx = 0, ny = 0;
+                if (outsideDist > 0.0001) {
+                  nx = (ox / outsideDist) * Math.sign(px);
+                  ny = (oy / outsideDist) * Math.sign(py);
+                } else if (ax > ay) {
+                  nx = Math.sign(px);
+                } else {
+                  ny = Math.sign(py);
+                }
+                dx = -nx * mag;
+                dy = -ny * mag;
+              }
+              const idx = (y * w + x) * 4;
+              data[idx] = Math.round(128 + dx * 127);
+              data[idx + 1] = Math.round(128 + dy * 127);
+              data[idx + 2] = 128;
+              data[idx + 3] = 255;
+            }
+          }
+          ctx.putImageData(img, 0, 0);
+          return canvas.toDataURL('image/png');
+        }
+
+        function createLensFilter(id, opts) {
+          const mapUrl = buildDisplacementMap(opts.w, opts.h, opts.radius, opts.bezel, opts.curvature);
+          const sG = opts.refraction;
+          const sR = +(sG * (1 + opts.chroma)).toFixed(2);
+          const sB = +(sG * (1 - opts.chroma)).toFixed(2);
+          const blurNode = opts.blur > 0
+            ? `<feGaussianBlur in="refract" stdDeviation="${opts.blur}" result="final"/>`
+            : `<feOffset in="refract" dx="0" dy="0" result="final"/>`;
+
+          return `
+            <filter id="${id}" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+              <feImage href="${mapUrl}" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="lgMap"/>
+              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sR}" xChannelSelector="R" yChannelSelector="G" result="dispR"/>
+              <feColorMatrix in="dispR" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chR"/>
+              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sG}" xChannelSelector="R" yChannelSelector="G" result="dispG"/>
+              <feColorMatrix in="dispG" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="chG"/>
+              <feDisplacementMap in="SourceGraphic" in2="lgMap" scale="${sB}" xChannelSelector="R" yChannelSelector="G" result="dispB"/>
+              <feColorMatrix in="dispB" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="chB"/>
+              <feBlend in="chR" in2="chG" mode="screen" result="chRG"/>
+              <feBlend in="chRG" in2="chB" mode="screen" result="refract"/>
+              ${blurNode}
+            </filter>`;
+        }
+
+        try {
+          defsEl.innerHTML = createLensFilter('lg-filter-pill', {
+            w: 226,
+            h: 156,
+            radius: 80,
+            refraction: 28,
+            bezel: 0.6,
+            curvature: 4,
+            chroma: 0.15,
+            blur: 0,
+          });
+          root.style.setProperty('--lg-pill-filter', 'url(#lg-filter-pill) brightness(1.03) saturate(135%)');
+        } catch (err) {
+          // Keep CSS blur fallback
+        }
       })();
 
       // Pointer-reactive specular reflection (clears cleanly on pointerleave / blur / touch)

@@ -587,6 +587,61 @@
       </div>
     </div>
 
+    <!-- Edit Channel Modal -->
+    <div id="edit-channel-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-md p-3" role="dialog" aria-modal="true" aria-labelledby="edit-channel-title" hidden>
+      <div class="w-full max-w-md max-h-[94vh] overflow-y-auto cb-glass-pane rounded-cb-pane p-4 sm:p-5 flex flex-col gap-3 shadow-2xl" style="background: rgba(255,255,255,0.96);">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <h2 id="edit-channel-title" class="text-lg font-bold text-cb-ink dark:text-white">Pengaturan Channel</h2>
+            <p class="text-xs text-cb-ink-muted dark:text-slate-300 mt-0.5 truncate">
+              <span id="edit-channel-slug-label" class="font-mono font-semibold text-cb-ink dark:text-white">-</span>
+              <span> · Target aktif: </span>
+              <span id="edit-channel-active-summary" class="font-mono font-semibold text-cb-ink dark:text-white">480p · MP4</span>
+            </p>
+          </div>
+          <button id="btn-close-edit-channel" type="button" aria-label="Tutup pengaturan channel" class="w-8 h-8 rounded-full hover:bg-cb-well dark:hover:bg-white/10 text-cb-ink dark:text-white flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-lg" aria-hidden="true">close</span>
+          </button>
+        </div>
+
+        <form id="edit-channel-form" class="flex flex-col gap-3">
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Resolusi</span>
+            <div id="edit-res-grid" class="grid grid-cols-5 gap-2 w-full">
+              <button type="button" data-edit-res="1080p" class="w-full rounded-cb-inner px-1 py-2 text-center transition-colors border font-mono text-xs font-semibold">1080p</button>
+              <button type="button" data-edit-res="720p" class="w-full rounded-cb-inner px-1 py-2 text-center transition-colors border font-mono text-xs font-semibold">720p</button>
+              <button type="button" data-edit-res="480p" class="w-full rounded-cb-inner px-1 py-2 text-center transition-colors border font-mono text-xs font-semibold">480p</button>
+              <button type="button" data-edit-res="360p" class="w-full rounded-cb-inner px-1 py-2 text-center transition-colors border font-mono text-xs font-semibold">360p</button>
+              <button type="button" data-edit-res="160p" class="w-full rounded-cb-inner px-1 py-2 text-center transition-colors border font-mono text-xs font-semibold">160p</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Frame Rate</span>
+            <div id="edit-fps-grid" class="grid grid-cols-2 gap-2">
+              <button type="button" data-edit-fps="30" class="rounded-cb-inner px-3 py-2.5 text-center transition-colors border font-mono text-sm font-semibold">30 fps</button>
+              <button type="button" data-edit-fps="60" class="rounded-cb-inner px-3 py-2.5 text-center transition-colors border font-mono text-sm font-semibold">60 fps</button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <span class="text-xs font-semibold text-cb-ink dark:text-slate-200">Format Output</span>
+            <div id="edit-format-grid" class="grid grid-cols-2 gap-2">
+              <button type="button" data-edit-format="mp4" class="rounded-cb-inner px-3 py-2.5 text-center transition-colors border font-mono text-sm font-semibold">MP4</button>
+              <button type="button" data-edit-format="ts" class="rounded-cb-inner px-3 py-2.5 text-center transition-colors border font-mono text-sm font-semibold">TS</button>
+            </div>
+          </div>
+
+          <div class="rounded-cb-inner bg-cb-well/80 dark:bg-white/[0.06] border border-black/10 dark:border-white/15 px-3.5 py-2 flex items-center justify-between gap-3">
+            <span class="text-xs font-semibold text-cb-ink dark:text-slate-100">Auto-Rekam saat live</span>
+            <lg-switch id="edit-channel-auto" aria-label="Auto-Rekam saat live"></lg-switch>
+          </div>
+
+          <button id="btn-save-edit-channel" type="submit" class="mt-0.5 w-full h-10 rounded-full lg-btn-primary text-sm font-semibold transition-colors">Simpan Perubahan</button>
+        </form>
+      </div>
+    </div>
+
     <!-- Confirm Delete Modal -->
     <div id="delete-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-cb-ink/40 backdrop-blur-sm p-4" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title" hidden>
       <div class="w-full max-w-sm max-h-[90vh] overflow-y-auto cb-glass-pane rounded-cb-pane p-4 sm:p-6 flex flex-col gap-4">
